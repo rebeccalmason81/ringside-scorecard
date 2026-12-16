@@ -1,0 +1,4042 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Ringside" />
+  <meta name="theme-color" content="#090c12" />
+  <!-- Inline SVG App Icon for Safari Add to Home Screen -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23121722'/%3E%3Crect x='6' y='6' width='88' height='88' rx='18' fill='none' stroke='%23f59e0b' stroke-width='4'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle'%3E%F0%9F%A5%8A%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23121722'/%3E%3Crect x='6' y='6' width='88' height='88' rx='18' fill='none' stroke='%23f59e0b' stroke-width='4'/%3E%3Ctext x='50' y='66' font-size='52' text-anchor='middle'%3E%F0%9F%A5%8A%3C/text%3E%3C/svg%3E" />
+  <title>Ringside Scorecard — Amateur Boxing Judge App</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS for Single-Night Multi-Phone Live Sync -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <!-- Google Fonts: Inter & Oswald -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            display: ['Oswald', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            arena: {
+              bg: '#090c12',
+              card: '#121722',
+              elevated: '#192130',
+              border: '#263147',
+            },
+            cornerRed: '#ef4444',
+            cornerBlue: '#3b82f6',
+            champGold: '#f59e0b',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #090c12;
+      color: #f8fafc;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .gold-glow { box-shadow: 0 0 24px rgba(245, 158, 11, 0.22); }
+    .red-glow { box-shadow: 0 0 22px rgba(239, 68, 68, 0.24); }
+    .blue-glow { box-shadow: 0 0 22px rgba(59, 130, 246, 0.24); }
+    .emerald-glow { box-shadow: 0 0 22px rgba(16, 185, 129, 0.22); }
+    @keyframes tap-recoil {
+      0% { transform: scale(1); }
+      45% { transform: scale(0.95); }
+      100% { transform: scale(1); }
+    }
+    .tap-pad:active { animation: tap-recoil 0.14s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-champGold/30 selection:text-white pb-28">
+
+  <!-- ==================== STICKY TOP ARENA HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-arena-bg/95 backdrop-blur-md border-b border-arena-border">
+    <div class="max-w-2xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-champGold to-amber-600 flex items-center justify-center shadow-lg shrink-0">
+          <span class="text-xl" aria-hidden="true">🥊</span>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-1.5">
+            <h1 class="font-display text-lg sm:text-xl tracking-wide uppercase text-white leading-none">
+              Ringside <span class="text-champGold">Scorecard</span>
+            </h1>
+            <span id="liveRingHeaderBadge" class="hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+              LIVE IN RING
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-400 font-medium mt-0.5 truncate" id="headerSubtitle">
+            Judge: Becky • Auto-Scoring Active
+          </p>
+        </div>
+      </div>
+
+      <!-- Top Header Controls -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          id="openSyncBtn"
+          type="button"
+          class="h-11 px-3 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-arena-border text-slate-200 text-xs font-bold flex items-center gap-1.5 transition active:scale-95"
+          title="Multi-Phone Night Sync & Offline Score Codes"
+        >
+          <span class="text-base" aria-hidden="true">📡</span>
+          <span id="syncBtnLabel" class="hidden sm:inline">Night Sync</span>
+        </button>
+
+        <button
+          id="openJudgesBtn"
+          type="button"
+          class="w-11 h-11 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-arena-border text-slate-300 hover:text-white flex items-center justify-center transition active:scale-95"
+          title="Edit Judge Names"
+          aria-label="Edit Judge Names"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+          </svg>
+        </button>
+
+        <button
+          id="openRulesBtn"
+          type="button"
+          class="w-11 h-11 rounded-xl bg-champGold/15 hover:bg-champGold/25 border border-champGold/40 text-champGold font-extrabold text-lg flex items-center justify-center transition active:scale-95"
+          title="Amateur Judging & Verdict Cheat Sheet"
+          aria-label="Amateur Judging Cheat Sheet"
+        >
+          ?
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== GLOBAL "LIVE IN RING NOW" JUMP BANNER ==================== -->
+  <div id="liveRingBanner" class="hidden max-w-2xl w-full mx-auto px-3 pt-2.5">
+    <div class="rounded-2xl bg-gradient-to-r from-emerald-950/90 to-arena-elevated border border-emerald-500/50 px-3.5 py-2.5 flex items-center justify-between gap-2 shadow-lg">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="relative flex h-3 w-3 shrink-0">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+        </span>
+        <div class="truncate">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-300">Live In Ring Now</p>
+          <p id="liveRingBannerTitle" class="text-xs sm:text-sm font-bold text-white truncate">Bout 1: Red vs Blue</p>
+        </div>
+      </div>
+      <button
+        id="jumpToLiveBoutBtn"
+        type="button"
+        class="shrink-0 min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs uppercase tracking-wide transition active:scale-95"
+      >
+        Jump to Bout
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <main class="flex-1 w-full max-w-2xl mx-auto px-3 pt-3 space-y-4">
+
+    <!-- ==================== TAB 1: SCORE (JUDGE BOOTH) ==================== -->
+    <section id="view-score" class="space-y-3.5">
+
+      <!-- Active Judge Pills & Bout Quick-Switcher -->
+      <div class="bg-arena-card border border-arena-border rounded-2xl p-3 space-y-2.5 shadow-lg">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            Active Judge on This Phone
+          </span>
+          <button
+            id="boothSetLiveBtn"
+            type="button"
+            class="min-h-[32px] px-2.5 py-1 rounded-lg border text-[10px] font-extrabold uppercase tracking-wide transition active:scale-95"
+          >
+            Set Live
+          </button>
+        </div>
+
+        <div id="activeJudgePills" class="grid grid-cols-3 gap-2"></div>
+
+        <!-- Bout Quick-Switcher Dropdown & Pills -->
+        <div class="pt-1 border-t border-arena-border/70 space-y-2">
+          <div class="flex items-center gap-2">
+            <label for="boutQuickSelect" class="text-[10px] font-extrabold uppercase tracking-wider text-champGold shrink-0">
+              Bout:
+            </label>
+            <select
+              id="boutQuickSelect"
+              class="flex-1 min-h-[40px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold text-white focus:outline-none truncate"
+            ></select>
+            <button
+              id="openStoppageBtn"
+              type="button"
+              class="shrink-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-champGold/40 text-champGold text-[11px] font-extrabold uppercase tracking-wide transition active:scale-95"
+            >
+              KO/TKO/RSC
+            </button>
+          </div>
+
+          <!-- Horizontal Quick-Switch Pills -->
+          <div id="quickBoutStrip" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+        </div>
+      </div>
+
+      <!-- Official Early Stoppage Banner -->
+      <div id="stoppageBanner" class="hidden rounded-2xl p-3.5 border-2 bg-gradient-to-r from-arena-card to-arena-elevated flex items-center justify-between gap-3">
+        <div>
+          <p class="text-[10px] font-extrabold uppercase tracking-widest text-champGold">Early Stoppage Recorded</p>
+          <p id="stoppageText" class="font-display text-lg uppercase text-white mt-0.5"></p>
+        </div>
+        <button
+          id="clearStoppageBtn"
+          type="button"
+          class="min-h-[40px] px-3 py-1.5 rounded-xl bg-arena-bg border border-arena-border text-xs font-bold text-slate-200 hover:text-white active:scale-95 transition"
+        >
+          Undo
+        </button>
+      </div>
+
+      <!-- Round Tabs + Optional Round Clock -->
+      <div class="flex items-center justify-between gap-2">
+        <div id="roundSwitcher" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
+
+        <!-- Compact 2:00 / 3:00 Amateur Clock -->
+        <div class="flex items-center gap-1 bg-arena-card border border-arena-border rounded-xl px-2 py-1 shrink-0">
+          <button
+            id="timerPresetBtn"
+            type="button"
+            class="px-1.5 py-1 rounded-lg bg-arena-elevated text-[10px] font-extrabold text-champGold active:scale-95"
+            title="Toggle 2:00 / 3:00 Amateur Round"
+          >
+            2:00
+          </button>
+          <span id="timerDisplay" class="font-display text-sm font-bold text-white tabular-nums px-1">
+            02:00
+          </span>
+          <button
+            id="timerStartPauseBtn"
+            type="button"
+            class="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase active:scale-95"
+          >
+            Start
+          </button>
+          <button
+            id="timerResetBtn"
+            type="button"
+            class="px-1.5 py-1 rounded-lg bg-arena-elevated text-slate-400 hover:text-white text-[10px] font-bold active:scale-95"
+            title="Reset Clock"
+          >
+            ↺
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-Count Round / 4-Count Bout Amateur Rule Alert Banner -->
+      <div id="kdRuleAlertBanner" class="hidden rounded-2xl bg-amber-500/20 border-2 border-champGold p-3.5 flex items-center justify-between gap-3 gold-glow">
+        <div class="space-y-0.5">
+          <p class="text-[11px] font-extrabold uppercase tracking-wider text-champGold">🚨 Amateur Knockdown Limit Alert</p>
+          <p id="kdRuleAlertText" class="text-xs font-bold text-white leading-snug"></p>
+        </div>
+        <button
+          id="recordRscStoppageBtn"
+          type="button"
+          class="shrink-0 min-h-[42px] px-3 py-2 rounded-xl bg-champGold text-slate-950 font-extrabold text-xs uppercase tracking-wide active:scale-95"
+        >
+          Log RSC Stoppage
+        </button>
+      </div>
+
+      <!-- ==================== SIDE-BY-SIDE CORNER TAP CARDS ==================== -->
+      <div class="bg-arena-card border-2 border-arena-border rounded-2xl p-3 space-y-3 shadow-xl">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase tracking-wider text-champGold">
+              Tap What You See • Auto-Scores Live
+            </span>
+            <h2 class="font-display text-base sm:text-lg uppercase text-white leading-tight">
+              Round <span id="tapPadRoundNum">1</span> Action Tracker
+            </h2>
+          </div>
+          <button
+            id="resetRoundTapsBtn"
+            type="button"
+            class="min-h-[36px] px-2.5 py-1 rounded-xl bg-arena-bg border border-arena-border text-[11px] font-bold text-slate-400 hover:text-white active:scale-95"
+          >
+            Reset Rd
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+
+          <!-- ========== RED CORNER CARD ========== -->
+          <div class="flex flex-col gap-2">
+            <!-- 1. Quality Blow Pad -->
+            <div class="rounded-2xl bg-gradient-to-b from-cornerRed/25 to-cornerRed/10 border-2 border-cornerRed p-2.5 flex flex-col gap-2 shadow-lg">
+              <button
+                id="redBlowPlusBtn"
+                type="button"
+                class="tap-pad w-full min-h-[110px] flex flex-col items-center justify-center text-center select-none"
+              >
+                <span id="redPadName" class="text-xs font-extrabold uppercase tracking-wider text-rose-200 truncate max-w-full">
+                  Red Corner
+                </span>
+                <span id="redBlowCount" class="font-display text-5xl font-bold text-white my-0.5 tabular-nums">
+                  0
+                </span>
+                <span class="px-2.5 py-1 rounded-full bg-cornerRed text-white text-[11px] font-extrabold uppercase tracking-wide shadow">
+                  +1 Quality Blow
+                </span>
+              </button>
+              <button
+                id="redBlowMinusBtn"
+                type="button"
+                class="w-full min-h-[38px] rounded-xl bg-arena-bg/85 border border-cornerRed/40 hover:border-cornerRed text-rose-200 font-bold text-xs active:scale-95 transition"
+              >
+                -1 Undo Blow
+              </button>
+            </div>
+
+            <!-- 2. Legit KD / Standing 8 -->
+            <div class="rounded-2xl bg-arena-bg border border-arena-border p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-champGold">
+                  🥊 Legit KD / St. 8
+                </span>
+                <span id="redKdCount" class="font-display text-xl font-bold text-champGold tabular-nums">0</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">
+                Punch-caused only <strong class="text-slate-200">(NOT a slip!)</strong>
+              </p>
+              <div class="flex gap-1.5">
+                <button
+                  id="redKdPlusBtn"
+                  type="button"
+                  class="tap-pad flex-1 min-h-[42px] rounded-xl bg-champGold/20 hover:bg-champGold/30 border border-champGold/60 text-champGold font-extrabold text-[11px] uppercase active:scale-95 transition"
+                >
+                  +1 Legit KD
+                </button>
+                <button
+                  id="redKdMinusBtn"
+                  type="button"
+                  class="w-10 min-h-[42px] rounded-xl bg-arena-card border border-arena-border text-slate-400 hover:text-white font-extrabold text-xs active:scale-95 transition"
+                  title="Undo 1 Legit KD"
+                >
+                  -1
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. Trip Ignored (0 pts) -->
+            <div class="rounded-xl bg-arena-bg/75 border border-arena-border/75 px-2.5 py-2 flex items-center justify-between gap-1">
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold text-slate-300 truncate">Trip Ignored</p>
+                <p class="text-[10px] text-slate-500">Logged: <strong id="redTripCount" class="text-slate-300">0</strong> (0 pts)</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  id="redTripPlusBtn"
+                  type="button"
+                  class="min-h-[36px] px-2 rounded-lg bg-arena-elevated border border-arena-border text-slate-200 hover:text-white text-[10px] font-extrabold active:scale-95"
+                  title="Log bogus standing-8 on a slip/trip (0 points)"
+                >
+                  +1 Trip
+                </button>
+                <button
+                  id="redTripMinusBtn"
+                  type="button"
+                  class="min-h-[36px] w-7 rounded-lg bg-arena-card border border-arena-border text-slate-500 hover:text-white text-[10px] font-bold active:scale-95"
+                  title="Undo Trip"
+                >
+                  -1
+                </button>
+              </div>
+            </div>
+
+            <!-- 4. Official Ref Foul Deduction Stepper -->
+            <div class="rounded-xl bg-arena-bg/75 border border-arena-border/75 px-2.5 py-2 flex items-center justify-between gap-1">
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold text-rose-300 truncate">Ref Foul Ded.</p>
+                <p class="text-[10px] text-slate-400">Penalty: <strong id="redFoulVal" class="text-white">0</strong> pts</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  id="redFoulMinusBtn"
+                  type="button"
+                  class="min-h-[36px] px-2 rounded-lg bg-cornerRed/20 border border-cornerRed/50 text-rose-200 text-[11px] font-extrabold active:scale-95"
+                >
+                  -1 pt
+                </button>
+                <button
+                  id="redFoulResetBtn"
+                  type="button"
+                  class="min-h-[36px] w-7 rounded-lg bg-arena-card border border-arena-border text-slate-400 hover:text-white text-[10px] font-bold active:scale-95"
+                  title="Reset Foul Deduction to 0"
+                >
+                  0
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========== BLUE CORNER CARD ========== -->
+          <div class="flex flex-col gap-2">
+            <!-- 1. Quality Blow Pad -->
+            <div class="rounded-2xl bg-gradient-to-b from-cornerBlue/25 to-cornerBlue/10 border-2 border-cornerBlue p-2.5 flex flex-col gap-2 shadow-lg">
+              <button
+                id="blueBlowPlusBtn"
+                type="button"
+                class="tap-pad w-full min-h-[110px] flex flex-col items-center justify-center text-center select-none"
+              >
+                <span id="bluePadName" class="text-xs font-extrabold uppercase tracking-wider text-blue-200 truncate max-w-full">
+                  Blue Corner
+                </span>
+                <span id="blueBlowCount" class="font-display text-5xl font-bold text-white my-0.5 tabular-nums">
+                  0
+                </span>
+                <span class="px-2.5 py-1 rounded-full bg-cornerBlue text-white text-[11px] font-extrabold uppercase tracking-wide shadow">
+                  +1 Quality Blow
+                </span>
+              </button>
+              <button
+                id="blueBlowMinusBtn"
+                type="button"
+                class="w-full min-h-[38px] rounded-xl bg-arena-bg/85 border border-cornerBlue/40 hover:border-cornerBlue text-blue-200 font-bold text-xs active:scale-95 transition"
+              >
+                -1 Undo Blow
+              </button>
+            </div>
+
+            <!-- 2. Legit KD / Standing 8 -->
+            <div class="rounded-2xl bg-arena-bg border border-arena-border p-2.5 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-champGold">
+                  🥊 Legit KD / St. 8
+                </span>
+                <span id="blueKdCount" class="font-display text-xl font-bold text-champGold tabular-nums">0</span>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">
+                Punch-caused only <strong class="text-slate-200">(NOT a slip!)</strong>
+              </p>
+              <div class="flex gap-1.5">
+                <button
+                  id="blueKdPlusBtn"
+                  type="button"
+                  class="tap-pad flex-1 min-h-[42px] rounded-xl bg-champGold/20 hover:bg-champGold/30 border border-champGold/60 text-champGold font-extrabold text-[11px] uppercase active:scale-95 transition"
+                >
+                  +1 Legit KD
+                </button>
+                <button
+                  id="blueKdMinusBtn"
+                  type="button"
+                  class="w-10 min-h-[42px] rounded-xl bg-arena-card border border-arena-border text-slate-400 hover:text-white font-extrabold text-xs active:scale-95 transition"
+                  title="Undo 1 Legit KD"
+                >
+                  -1
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. Trip Ignored (0 pts) -->
+            <div class="rounded-xl bg-arena-bg/75 border border-arena-border/75 px-2.5 py-2 flex items-center justify-between gap-1">
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold text-slate-300 truncate">Trip Ignored</p>
+                <p class="text-[10px] text-slate-500">Logged: <strong id="blueTripCount" class="text-slate-300">0</strong> (0 pts)</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  id="blueTripPlusBtn"
+                  type="button"
+                  class="min-h-[36px] px-2 rounded-lg bg-arena-elevated border border-arena-border text-slate-200 hover:text-white text-[10px] font-extrabold active:scale-95"
+                  title="Log bogus standing-8 on a slip/trip (0 points)"
+                >
+                  +1 Trip
+                </button>
+                <button
+                  id="blueTripMinusBtn"
+                  type="button"
+                  class="min-h-[36px] w-7 rounded-lg bg-arena-card border border-arena-border text-slate-500 hover:text-white text-[10px] font-bold active:scale-95"
+                  title="Undo Trip"
+                >
+                  -1
+                </button>
+              </div>
+            </div>
+
+            <!-- 4. Official Ref Foul Deduction Stepper -->
+            <div class="rounded-xl bg-arena-bg/75 border border-arena-border/75 px-2.5 py-2 flex items-center justify-between gap-1">
+              <div class="min-w-0">
+                <p class="text-[10px] font-bold text-blue-300 truncate">Ref Foul Ded.</p>
+                <p class="text-[10px] text-slate-400">Penalty: <strong id="blueFoulVal" class="text-white">0</strong> pts</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  id="blueFoulMinusBtn"
+                  type="button"
+                  class="min-h-[36px] px-2 rounded-lg bg-cornerBlue/20 border border-cornerBlue/50 text-blue-200 text-[11px] font-extrabold active:scale-95"
+                >
+                  -1 pt
+                </button>
+                <button
+                  id="blueFoulResetBtn"
+                  type="button"
+                  class="min-h-[36px] w-7 rounded-lg bg-arena-card border border-arena-border text-slate-400 hover:text-white text-[10px] font-bold active:scale-95"
+                  title="Reset Foul Deduction to 0"
+                >
+                  0
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SMART TIE-BREAKER PANEL ==================== -->
+      <div id="tieBreakerCard" class="bg-arena-card border border-arena-border rounded-2xl p-3.5 space-y-3 transition">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Amateur Tie-Breakers (When Quality Blows Are Within 1)
+            </p>
+            <h3 class="font-display text-base sm:text-lg uppercase text-white leading-tight">
+              Close Round? Break the Tie
+            </h3>
+          </div>
+          <span id="tieBreakerBadge" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase bg-arena-bg border border-arena-border text-slate-400 shrink-0">
+            Standby
+          </span>
+        </div>
+
+        <div id="tieBreakerBody" class="space-y-2.5">
+          <!-- #2 Domination -->
+          <div class="bg-arena-bg border border-arena-border rounded-xl p-2.5 space-y-1.5">
+            <span class="block text-xs font-extrabold text-white">
+              #2 Domination <span class="font-normal text-slate-400">(Ring control, defense, making opponent miss)</span>
+            </span>
+            <div class="grid grid-cols-3 gap-1.5" id="dominationButtons"></div>
+          </div>
+
+          <!-- #3 Competitiveness -->
+          <div class="bg-arena-bg border border-arena-border rounded-xl p-2.5 space-y-1.5">
+            <span class="block text-xs font-extrabold text-white">
+              #3 Competitiveness <span class="font-normal text-slate-400">(Pace, effort, adjustments)</span>
+            </span>
+            <div class="grid grid-cols-3 gap-1.5" id="competitivenessButtons"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== LIVE AUTOMATIC 10-POINT MUST SCORE CARD ==================== -->
+      <div class="bg-arena-card border-2 border-champGold/60 rounded-2xl p-3.5 space-y-3 shadow-xl gold-glow">
+        <div class="flex items-start justify-between gap-3">
+          <div class="space-y-1.5 min-w-0">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-champGold">
+                Round <span id="autoScoreRoundNum">1</span> Score • <span id="autoScoreJudgeName">Becky</span>
+              </span>
+              <span class="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">
+                ⚡ Auto-Calculated
+              </span>
+            </div>
+            <!-- Explanation Pill -->
+            <div id="autoScoreReasonPill" class="inline-block px-3 py-1.5 rounded-xl bg-arena-bg border border-champGold/40 text-xs font-bold text-amber-200 leading-snug">
+              Dead even (0–0) — tap Quality Blows or Tie-Breakers
+            </div>
+          </div>
+
+          <!-- Computed 10-Point Must Box -->
+          <div id="computedScoreBox" class="px-3.5 py-2 rounded-2xl border-2 text-center shrink-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider opacity-85 truncate max-w-[90px]" id="computedWinnerSideLabel">EVEN</p>
+            <p class="font-display text-3xl font-bold leading-none mt-0.5 tabular-nums" id="computedScoreDigits">10 - 10</p>
+          </div>
+        </div>
+
+        <!-- Running Bout Total Bar Across All Rounds -->
+        <div class="bg-arena-bg border border-arena-border rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+              Running Bout Total (<span id="runningJudgeLabel">Becky</span>)
+            </p>
+            <p id="runningBoutPickText" class="text-xs font-extrabold text-white mt-0.5">
+              Even on your card (0–0)
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="runningBoutDigits" class="font-display text-xl font-bold text-champGold tabular-nums">
+              0 - 0
+            </span>
+            <button
+              id="nextRoundQuickBtn"
+              type="button"
+              class="min-h-[38px] px-3 py-1.5 rounded-xl bg-champGold text-slate-950 text-xs font-extrabold uppercase tracking-wide active:scale-95 shadow"
+            >
+              Next Rd →
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: BOUT SHEET (MANAGE CARD AT VENUE) ==================== -->
+    <section id="view-sheet" class="hidden space-y-3.5">
+
+      <!-- Phone Seat Selector -->
+      <div class="bg-arena-card border border-arena-border rounded-2xl p-3 space-y-2">
+        <div class="flex items-center justify-between px-0.5">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+            Who Is Holding This Phone?
+          </span>
+          <span class="text-[11px] font-bold text-champGold">Select Judge</span>
+        </div>
+        <div id="sheetJudgePills" class="grid grid-cols-3 gap-2"></div>
+      </div>
+
+      <!-- Venue Card Management Toolbar -->
+      <div class="grid grid-cols-3 gap-2">
+        <button
+          id="openAddBoutBtn"
+          type="button"
+          class="min-h-[48px] py-2.5 px-2 rounded-xl bg-champGold hover:bg-amber-400 text-slate-950 font-extrabold text-xs uppercase tracking-wide shadow transition active:scale-95 flex items-center justify-center gap-1"
+        >
+          <span>+</span>
+          <span>Add Bout</span>
+        </button>
+        <button
+          id="openBulkPasteBtn"
+          type="button"
+          class="min-h-[48px] py-2.5 px-2 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-arena-border text-white font-extrabold text-xs uppercase tracking-wide transition active:scale-95 flex items-center justify-center gap-1"
+        >
+          <span>📋</span>
+          <span>Paste Sheet</span>
+        </button>
+        <button
+          id="shareBoutSheetLinkBtn"
+          type="button"
+          class="min-h-[48px] py-2.5 px-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs uppercase tracking-wide transition active:scale-95 flex items-center justify-center gap-1"
+        >
+          <span>🔗</span>
+          <span>Share Card</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between px-1">
+        <p class="text-xs text-slate-400">
+          Reorder (<strong class="text-white">↑/↓</strong>), <strong class="text-white">Skip</strong> scratched fights, or tap <strong class="text-white">Judge Bout</strong> in any order.
+        </p>
+        <button
+          id="clearAllBoutsBtn"
+          type="button"
+          class="text-[11px] font-bold text-rose-400 hover:text-rose-300 underline shrink-0 ml-2"
+        >
+          Reset Card
+        </button>
+      </div>
+
+      <!-- Bout Sheet List -->
+      <div id="boutSheetListContainer" class="space-y-3"></div>
+    </section>
+
+    <!-- ==================== TAB 3: JUDGES' TABLE & OFFICIAL RESULT ==================== -->
+    <section id="view-table" class="hidden space-y-4">
+
+      <!-- Bout Selector Bar on Judges' Table -->
+      <div class="bg-arena-card border border-arena-border rounded-2xl p-3 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="tableBoutLabel" class="text-[10px] font-extrabold uppercase tracking-wider text-champGold">Main Event</p>
+          <h2 id="tableMatchupTitle" class="font-display text-lg sm:text-xl uppercase text-white truncate">
+            Korey vs Rematch Opponent
+          </h2>
+        </div>
+        <button
+          id="tableSyncBtn"
+          type="button"
+          class="shrink-0 min-h-[42px] px-3 py-2 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-champGold/40 text-champGold text-xs font-extrabold uppercase tracking-wide active:scale-95 transition"
+        >
+          📡 Sync / Import
+        </button>
+      </div>
+
+      <!-- 1. Family Official Verdict Banner -->
+      <div id="verdictBannerCard" class="rounded-2xl border-2 border-arena-border bg-arena-card p-4 space-y-3 shadow-xl"></div>
+
+      <!-- 2. NEW — OFFICIAL RING RESULT (ACTUAL OUTCOME) LOGGER CARD -->
+      <div class="bg-arena-card border-2 border-champGold/50 rounded-2xl p-4 space-y-3.5 shadow-xl">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-extrabold uppercase tracking-widest text-champGold">
+              Announcer Verdict Logger • Compare With Family Cards
+            </p>
+            <h3 class="font-display text-xl uppercase text-white leading-tight">
+              🏛️ Official Ring Result (Actual Outcome)
+            </h3>
+          </div>
+          <button
+            id="clearOfficialResultBtn"
+            type="button"
+            class="hidden min-h-[34px] px-2.5 py-1 rounded-lg bg-arena-bg border border-arena-border text-[11px] font-bold text-slate-400 hover:text-white active:scale-95"
+          >
+            Clear
+          </button>
+        </div>
+
+        <!-- Step A: Official Winner Selector Pills -->
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+            1. Who Did the Ring Announcer Declare Winner?
+          </label>
+          <div class="grid grid-cols-3 gap-2" id="officialWinnerPills"></div>
+        </div>
+
+        <!-- Step B: Official Decision / Method Selector Pills -->
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+            2. Official Decision / Stoppage Method
+          </label>
+          <div class="grid grid-cols-4 gap-1.5" id="officialMethodPills"></div>
+        </div>
+
+        <!-- Step C: Ringside Reaction Tags -->
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+            3. Ringside Reaction Tag (Optional)
+          </label>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" id="officialReactionPills"></div>
+        </div>
+
+        <!-- Optional Short Note -->
+        <div class="flex gap-2">
+          <input
+            id="officialNoteInput"
+            type="text"
+            placeholder="Optional ringside note (e.g., Ref stopped it way too early)..."
+            class="flex-1 min-h-[42px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none"
+          />
+          <button
+            id="saveOfficialResultBtn"
+            type="button"
+            class="shrink-0 min-h-[42px] px-4 py-2 rounded-xl bg-champGold hover:bg-amber-400 text-slate-950 font-extrabold text-xs uppercase tracking-wide shadow active:scale-95"
+          >
+            Save Result
+          </button>
+        </div>
+
+        <!-- Instant Comparison Verdict Box (Shown once Official Result is logged) -->
+        <div id="officialComparisonBox" class="hidden pt-1"></div>
+      </div>
+
+      <!-- 3. Side-by-Side Round-by-Round 3-Judge Scorecard Table -->
+      <div class="bg-arena-card border border-arena-border rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-display text-lg uppercase text-white">Round-by-Round Breakdown</h3>
+          <span class="text-[11px] text-slate-400 font-semibold">10-Point Must</span>
+        </div>
+
+        <div class="overflow-x-auto -mx-2 px-2">
+          <table class="w-full text-left border-collapse min-w-[340px]">
+            <thead>
+              <tr class="border-b border-arena-border text-[11px] uppercase tracking-wider text-slate-400">
+                <th class="py-2.5 pr-2 font-extrabold">Rd</th>
+                <th class="py-2.5 px-2 text-center font-extrabold" id="thJudge0">Becky</th>
+                <th class="py-2.5 px-2 text-center font-extrabold" id="thJudge1">Joseph</th>
+                <th class="py-2.5 px-2 text-center font-extrabold" id="thJudge2">Patrick</th>
+                <th class="py-2.5 pl-2 text-right font-extrabold">Avg Action</th>
+              </tr>
+            </thead>
+            <tbody id="scorecardTableBody" class="divide-y divide-arena-border/60 text-sm"></tbody>
+            <tfoot id="scorecardTableFoot" class="border-t-2 border-arena-border bg-arena-elevated/60 font-bold"></tfoot>
+          </table>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+          <button
+            id="markDoneNextBoutBtn"
+            type="button"
+            class="min-h-[48px] w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-champGold to-amber-500 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-xs sm:text-sm uppercase tracking-wide shadow-lg transition active:scale-[0.98]"
+          >
+            Finish Bout &amp; Next Fight →
+          </button>
+          <button
+            id="resetBoutBtn"
+            type="button"
+            class="min-h-[48px] w-full py-3 px-4 rounded-2xl bg-arena-elevated hover:bg-slate-800 border border-arena-border text-slate-300 font-bold text-xs sm:text-sm uppercase tracking-wide transition active:scale-[0.98]"
+          >
+            Reset Bout Scores
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: RECAP & ACCURACY LEADERBOARD ==================== -->
+    <section id="view-recap" class="hidden space-y-4">
+
+      <!-- Accuracy Leaderboard Cards -->
+      <div class="bg-arena-card border border-champGold/40 rounded-2xl p-4 space-y-3 shadow-lg">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-champGold">Ringside Accuracy Standings</p>
+            <h2 class="font-display text-xl uppercase text-white">🏆 Family Judge Leaderboard</h2>
+          </div>
+          <button
+            id="shareNightRecapBtn"
+            type="button"
+            class="shrink-0 min-h-[40px] px-3 py-2 rounded-xl bg-champGold hover:bg-amber-400 text-slate-950 font-extrabold text-xs uppercase tracking-wide shadow active:scale-95 flex items-center gap-1"
+          >
+            <span>📤</span>
+            <span>Share Recap</span>
+          </button>
+        </div>
+        <p class="text-xs text-slate-400 leading-relaxed">
+          Compares each judge's card against every bout with a logged <strong class="text-slate-200">Official Ring Result</strong> — tracking both <strong class="text-white">Winner Accuracy</strong> and <strong class="text-champGold">Exact Verdict Matches</strong> (e.g., matching both the winner AND <code class="text-amber-300">UD</code> / <code class="text-amber-300">SD</code> / <code class="text-amber-300">RSC</code>).
+        </p>
+
+        <div id="leaderboardContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+
+        <div id="nightTotalsBar" class="bg-arena-bg border border-arena-border rounded-xl p-2.5 flex items-center justify-around text-center text-xs"></div>
+      </div>
+
+      <!-- Full Night Summary Table -->
+      <div class="bg-arena-card border border-arena-border rounded-2xl p-4 space-y-3">
+        <div>
+          <h3 class="font-display text-lg uppercase text-white">Full Fight Night Summary</h3>
+          <p class="text-xs text-slate-400">Family Verdict vs. Official Ring Result across the entire card</p>
+        </div>
+        <div id="recapSummaryTableContainer" class="space-y-2.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== STICKY BOTTOM 4-TAB NAVIGATION BAR ==================== -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-arena-bg/95 backdrop-blur-md border-t border-arena-border pb-safe">
+    <div class="max-w-2xl mx-auto px-2 py-1.5 grid grid-cols-4 gap-1">
+      <button
+        type="button"
+        data-tab="score"
+        class="bottom-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95"
+      >
+        <span class="text-base leading-none">🥊</span>
+        <span class="text-[11px] font-extrabold tracking-tight">Score</span>
+      </button>
+      <button
+        type="button"
+        data-tab="sheet"
+        class="bottom-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95"
+      >
+        <span class="text-base leading-none">📋</span>
+        <span class="text-[11px] font-extrabold tracking-tight">Bout Sheet</span>
+      </button>
+      <button
+        type="button"
+        data-tab="table"
+        class="bottom-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95"
+      >
+        <span class="text-base leading-none">⚖️</span>
+        <span class="text-[11px] font-extrabold tracking-tight">Judges' Table</span>
+      </button>
+      <button
+        type="button"
+        data-tab="recap"
+        class="bottom-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95"
+      >
+        <span class="text-base leading-none">🏆</span>
+        <span class="text-[11px] font-extrabold tracking-tight">Recap</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- 1. Add / Edit Single Bout Modal -->
+  <div id="boutEditorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="boutEditorModalTitle" class="font-display text-lg uppercase text-champGold">Add Bout to Card</h3>
+        <button type="button" class="close-modal w-9 h-9 text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Bout Label</label>
+            <input id="editBoutNameInput" type="text" placeholder="Bout 5" class="w-full min-h-[42px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Weight / Division</label>
+            <input id="editBoutWeightInput" type="text" placeholder="147 lbs • 3x2" class="w-full min-h-[42px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-cornerRed mb-1">Red Corner Fighter</label>
+          <input id="editBoutRedInput" type="text" placeholder="Red Corner" class="w-full min-h-[42px] bg-arena-bg border border-cornerRed/50 focus:border-cornerRed rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-cornerBlue mb-1">Blue Corner Fighter</label>
+          <input id="editBoutBlueInput" type="text" placeholder="Blue Corner" class="w-full min-h-[42px] bg-arena-bg border border-cornerBlue/50 focus:border-cornerBlue rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none" />
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-400 mb-1">Scheduled Rounds</label>
+            <select id="editBoutRoundsSelect" class="min-h-[42px] bg-arena-bg border border-arena-border rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none">
+              <option value="3">3 Rounds (Amateur)</option>
+              <option value="4">4 Rounds</option>
+              <option value="6">6 Rounds</option>
+              <option value="8">8 Rounds</option>
+              <option value="10">10 Rounds</option>
+              <option value="12">12 Rounds</option>
+            </select>
+          </div>
+          <label class="flex items-center gap-2 pt-5 text-xs font-extrabold text-champGold cursor-pointer">
+            <input id="editBoutMainEventCheck" type="checkbox" class="w-4 h-4 rounded accent-champGold" />
+            <span>⭐ Main Event</span>
+          </label>
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" class="close-modal flex-1 min-h-[44px] rounded-xl bg-arena-elevated text-slate-300 text-sm font-bold">Cancel</button>
+        <button id="saveBoutEditorBtn" type="button" class="flex-1 min-h-[44px] rounded-xl bg-champGold text-slate-950 text-sm font-extrabold">Save Bout</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Bulk Paste Bout Sheet Modal -->
+  <div id="bulkPasteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-arena-border flex items-center justify-between bg-arena-elevated/60">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📋</span>
+          <h3 class="font-display text-lg uppercase text-champGold">Paste Bout Sheet</h3>
+        </div>
+        <button type="button" class="close-modal w-9 h-9 rounded-lg text-slate-400 hover:text-white text-2xl leading-none flex items-center justify-center">&times;</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3 text-sm">
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Paste tonight's bout list (one bout per line). Supports formats like:
+        </p>
+        <div class="bg-arena-bg border border-arena-border rounded-xl p-2.5 text-[11px] font-mono text-slate-400 space-y-0.5">
+          <div>Bout 1: Marcus Vance vs Devon Brooks (141 lbs)</div>
+          <div>2. Elena Cruz vs Maya Lin - 3x2</div>
+          <div>Main Event: Korey vs Rematch Opponent</div>
+        </div>
+
+        <textarea
+          id="bulkPasteTextarea"
+          rows="5"
+          placeholder="Paste bouts here, one per line..."
+          class="w-full bg-arena-bg border border-arena-border focus:border-champGold rounded-xl p-3 text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none"
+        ></textarea>
+
+        <div id="bulkPreviewBox" class="hidden bg-arena-bg border border-champGold/40 rounded-xl p-3 space-y-1.5">
+          <p class="text-[11px] font-extrabold uppercase text-champGold" id="bulkPreviewCount">0 Bouts Detected</p>
+          <div id="bulkPreviewList" class="text-xs text-slate-200 space-y-1 max-h-32 overflow-y-auto"></div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <button
+            id="loadSampleCardBtn"
+            type="button"
+            class="text-xs font-bold text-champGold hover:text-amber-300 underline"
+          >
+            Load Sample Korey Card
+          </button>
+          <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+            <input id="replaceExistingBoutsCheck" type="checkbox" checked class="rounded accent-champGold" />
+            <span>Replace current card</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="p-3 border-t border-arena-border bg-arena-elevated/40 flex gap-2">
+        <button type="button" class="close-modal flex-1 min-h-[44px] rounded-xl bg-arena-elevated text-slate-300 text-xs font-bold uppercase">Cancel</button>
+        <button id="confirmBulkImportBtn" type="button" class="flex-1 min-h-[44px] rounded-xl bg-champGold text-slate-950 text-xs font-extrabold uppercase">Import Bouts</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Single-Night Multi-Phone Sync & Offline Codes Modal -->
+  <div id="syncModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-arena-border flex items-center justify-between bg-arena-elevated/60">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📡</span>
+          <h3 class="font-display text-lg uppercase text-champGold">Night Sync &amp; Offline Codes</h3>
+        </div>
+        <button type="button" class="close-modal w-9 h-9 rounded-lg text-slate-400 hover:text-white text-2xl leading-none flex items-center justify-center">&times;</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 text-sm">
+        <!-- 1. Share Bout Sheet Link -->
+        <div class="bg-arena-bg border border-emerald-500/40 rounded-xl p-3.5 space-y-2">
+          <h4 class="font-bold text-emerald-300 text-xs uppercase tracking-wider">1. Share Pre-Loaded Bout Sheet Link</h4>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Encodes tonight's entire bout list into one URL. Text it to Joseph &amp; Patrick so every matchup appears on their phones immediately!
+          </p>
+          <button
+            id="modalShareLinkBtn"
+            type="button"
+            class="w-full min-h-[44px] py-2 px-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs uppercase tracking-wide transition active:scale-95"
+          >
+            🔗 Copy / Share Bout Sheet Link
+          </button>
+        </div>
+
+        <!-- 2. Live Night Room (PeerJS) -->
+        <div class="bg-arena-bg border border-arena-border rounded-xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-white text-xs uppercase tracking-wider">2. Live Night Room (1 Code All Night)</h4>
+            <span id="peerStatusPill" class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400">Standby</span>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            Becky creates <strong class="text-white">one 4-letter Night Code</strong> for the evening. Joseph &amp; Patrick enter it once, and all 3 scorecards, "Live in Ring" jumps, and Official Results sync live!
+          </p>
+
+          <button
+            id="startNightHostBtn"
+            type="button"
+            class="w-full min-h-[42px] py-2 rounded-xl bg-champGold text-slate-950 font-extrabold text-xs uppercase tracking-wide active:scale-95 transition"
+          >
+            Host Tonight's Night Room
+          </button>
+
+          <div id="activeNightBox" class="hidden bg-arena-elevated border border-champGold/40 rounded-xl p-3 text-center space-y-1">
+            <p class="text-[10px] font-bold uppercase text-slate-400">Tonight's 4-Letter Night Code</p>
+            <p id="nightCodeDisplay" class="font-display text-3xl font-bold tracking-widest text-champGold">----</p>
+            <p id="nightSyncStatusText" class="text-[11px] text-emerald-400 font-medium">Waiting for Joseph &amp; Patrick...</p>
+          </div>
+
+          <div class="flex gap-2 pt-1">
+            <input
+              id="joinNightInput"
+              type="text"
+              maxlength="6"
+              placeholder="Night Code"
+              class="w-1/2 min-h-[42px] bg-arena-card border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-sm font-extrabold uppercase tracking-widest text-white text-center placeholder-slate-500 focus:outline-none"
+            />
+            <button
+              id="joinNightBtn"
+              type="button"
+              class="w-1/2 min-h-[42px] rounded-xl bg-cornerBlue text-white font-extrabold text-xs uppercase tracking-wide active:scale-95 transition"
+            >
+              Join Night
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Offline Score Code Fallback -->
+        <div class="bg-arena-bg border border-arena-border rounded-xl p-3.5 space-y-2.5">
+          <h4 class="font-bold text-white text-xs uppercase tracking-wider">3. Offline Score Code Fallback (No Wi-Fi Needed)</h4>
+          <p class="text-xs text-slate-400 leading-relaxed">
+            If arena reception drops, tap <strong class="text-white">Share My Card</strong> to text/AirDrop a compact score code for this bout or the whole night, then paste it below to merge!
+          </p>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              id="modalShareBoutCodeBtn"
+              type="button"
+              class="min-h-[42px] py-2 px-2 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-champGold/40 text-champGold font-extrabold text-[11px] uppercase tracking-wide transition active:scale-95"
+            >
+              📤 Share This Bout
+            </button>
+            <button
+              id="modalShareWholeNightCodeBtn"
+              type="button"
+              class="min-h-[42px] py-2 px-2 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-champGold/40 text-champGold font-extrabold text-[11px] uppercase tracking-wide transition active:scale-95"
+            >
+              📦 Share Whole Night
+            </button>
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <textarea
+              id="importCodeInput"
+              rows="2"
+              placeholder="Paste a Score Code (RSB:... or RSN:...) here..."
+              class="w-full bg-arena-card border border-arena-border focus:border-champGold rounded-xl p-2.5 text-xs font-mono text-white placeholder-slate-500 focus:outline-none"
+            ></textarea>
+            <button
+              id="importCodeBtn"
+              type="button"
+              class="w-full min-h-[42px] py-2 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-arena-border text-white font-extrabold text-xs uppercase tracking-wide active:scale-95 transition"
+            >
+              📥 Merge Score Code Onto Table
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Edit Judges Modal -->
+  <div id="judgesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-lg uppercase text-white">Edit Ringside Judges</h3>
+        <button type="button" class="close-modal w-9 h-9 text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Judge 1</label>
+          <input id="judgeNameInput0" type="text" class="w-full min-h-[42px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Judge 2</label>
+          <input id="judgeNameInput1" type="text" class="w-full min-h-[42px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1">Judge 3</label>
+          <input id="judgeNameInput2" type="text" class="w-full min-h-[42px] bg-arena-bg border border-arena-border focus:border-champGold rounded-xl px-3 py-2 text-sm font-semibold text-white focus:outline-none" />
+        </div>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" class="close-modal flex-1 min-h-[44px] rounded-xl bg-arena-elevated text-slate-300 text-sm font-bold">Cancel</button>
+        <button id="saveJudgesBtn" type="button" class="flex-1 min-h-[44px] rounded-xl bg-champGold text-slate-950 text-sm font-extrabold">Save Names</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Early Stoppage Modal (KO / TKO / RSC / DQ) -->
+  <div id="stoppageModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display text-lg uppercase text-champGold">Record Early Stoppage</h3>
+        <button type="button" class="close-modal w-9 h-9 text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1.5">Winner</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="stopWinnerRed" class="min-h-[46px] py-2.5 px-3 rounded-xl border-2 border-cornerRed bg-cornerRed/20 text-white font-bold text-sm truncate transition">
+              Red Corner
+            </button>
+            <button type="button" id="stopWinnerBlue" class="min-h-[46px] py-2.5 px-3 rounded-xl border-2 border-arena-border bg-arena-bg text-slate-300 font-bold text-sm truncate transition">
+              Blue Corner
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1.5">Stoppage Method</label>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" id="stopMethodKO" class="min-h-[42px] py-2 rounded-xl border border-champGold bg-champGold/20 text-champGold font-extrabold text-xs transition">
+              KO
+            </button>
+            <button type="button" id="stopMethodTKO" class="min-h-[42px] py-2 rounded-xl border border-arena-border bg-arena-bg text-slate-300 font-bold text-xs transition">
+              TKO
+            </button>
+            <button type="button" id="stopMethodRSC" class="min-h-[42px] py-2 rounded-xl border border-arena-border bg-arena-bg text-slate-300 font-bold text-xs transition">
+              RSC
+            </button>
+            <button type="button" id="stopMethodDQ" class="min-h-[42px] py-2 rounded-xl border border-arena-border bg-arena-bg text-slate-300 font-bold text-xs transition">
+              DQ
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-400 mb-1.5">Round Stopped</label>
+          <select id="stopRoundSelect" class="w-full min-h-[42px] bg-arena-bg border border-arena-border rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-champGold"></select>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" class="close-modal flex-1 min-h-[44px] rounded-xl bg-arena-elevated text-slate-300 text-sm font-bold">Cancel</button>
+        <button id="confirmStoppageBtn" type="button" class="flex-1 min-h-[44px] rounded-xl bg-champGold text-slate-950 text-sm font-extrabold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. Amateur Judging & Verdict Cheat Sheet Modal -->
+  <div id="rulesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-arena-border flex items-center justify-between bg-arena-elevated/60">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">📋</span>
+          <h3 class="font-display text-lg uppercase text-champGold">Amateur Judging &amp; Verdict Guide</h3>
+        </div>
+        <button type="button" class="close-modal w-9 h-9 text-slate-400 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3.5 text-sm text-slate-300 leading-relaxed">
+        <!-- iPhone Home Screen Setup -->
+        <div class="bg-champGold/10 border border-champGold/30 rounded-xl p-3 space-y-1.5">
+          <h4 class="font-display text-sm uppercase text-champGold tracking-wide">📱 Add to iPhone Home Screen</h4>
+          <ol class="text-xs space-y-1 text-slate-200 list-decimal list-inside">
+            <li>Open this site in <strong>Safari</strong> on Becky's, Joseph's, and Patrick's iPhones.</li>
+            <li>Tap the <strong>Share icon</strong> (square with the upward arrow).</li>
+            <li>Tap <strong>"Add to Home Screen"</strong> → <strong>Add</strong>.</li>
+          </ol>
+        </div>
+
+        <!-- 3 Amateur Scoring Rules -->
+        <div class="bg-arena-bg border border-arena-border rounded-xl p-3 space-y-1.5">
+          <p class="text-xs font-extrabold text-champGold uppercase">The 3 Amateur Scoring Criteria (In Order)</p>
+          <p class="text-xs text-slate-300">
+            <strong class="text-white">#1 Quality Blows (Primary Rule):</strong> Clean punches landing with the knuckle surface on the legal target (front/side of head or body above belt) with body/shoulder weight behind them. Ignore flicking jabs, slaps, and blocked punches.
+          </p>
+          <p class="text-xs text-slate-300">
+            <strong class="text-white">#2 Domination (Tie-Breaker 1):</strong> If punches are within 1 blow, who controlled the ring, forced misses, and dictated the action?
+          </p>
+          <p class="text-xs text-slate-300">
+            <strong class="text-white">#3 Competitiveness (Tie-Breaker 2):</strong> If Domination is even too, who pushed the pace and adjusted better?
+          </p>
+        </div>
+
+        <!-- Knockdowns / Standing 8s vs Ref Trips -->
+        <div class="bg-arena-bg border border-arena-border rounded-xl p-3 space-y-1">
+          <p class="text-xs font-extrabold text-champGold uppercase">Knockdowns / Standing 8s vs. Ref Trips</p>
+          <p class="text-xs text-slate-300">
+            In amateur boxing, a knockdown or standing 8-count is treated as a <strong>high-impact punch</strong>—not an automatic 10-8 round!
+          </p>
+          <ul class="text-xs text-slate-300 list-disc list-inside space-y-1 pt-0.5">
+            <li><strong>Legit KD / St. 8:</strong> Tap only when a real punch causes the count. Equal KDs (1–1) cancel out.</li>
+            <li><strong>Trip Ignored:</strong> If a boxer slips/trips and the ref calls a bogus standing 8, tap <strong>+1 Trip</strong> to record it for <strong>0 points</strong>.</li>
+          </ul>
+        </div>
+
+        <!-- Verdict Glossary -->
+        <div class="bg-arena-bg border border-arena-border rounded-xl p-3 space-y-1">
+          <p class="text-xs font-extrabold text-white uppercase">Official Decision Glossary</p>
+          <p class="text-xs text-slate-300">
+            • <strong class="text-champGold">UD (Unanimous Decision):</strong> All 3 judges score the fight for the same winner.<br/>
+            • <strong class="text-champGold">SD (Split Decision):</strong> 2 judges pick the winner; 1 judge picks the opponent.<br/>
+            • <strong class="text-champGold">MD (Majority Decision):</strong> 2 judges pick the winner; 1 judge scores it a Draw.<br/>
+            • <strong class="text-champGold">RSC (Referee Stops Contest):</strong> Amateur stoppage (injury, outclassed, or 3 counts in a round / 4 counts in a bout).
+          </p>
+        </div>
+      </div>
+
+      <div class="p-3 border-t border-arena-border bg-arena-elevated/40">
+        <button type="button" class="close-modal w-full min-h-[44px] rounded-xl bg-champGold text-slate-950 font-extrabold text-sm">
+          Got It — Ready for Bell 1!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. Custom Confirmation Modal -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-arena-card border border-arena-border rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+      <h3 id="confirmTitle" class="font-display text-lg uppercase text-white">Confirm Action</h3>
+      <p id="confirmMessage" class="text-sm text-slate-300"></p>
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="confirmCancelBtn" class="flex-1 min-h-[44px] rounded-xl bg-arena-elevated text-slate-300 text-sm font-bold">Cancel</button>
+        <button type="button" id="confirmOkBtn" class="flex-1 min-h-[44px] rounded-xl bg-cornerRed text-white text-sm font-extrabold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-arena-elevated border border-champGold/60 text-white text-xs font-bold shadow-2xl opacity-0 pointer-events-none transition-opacity duration-200 text-center max-w-[90vw]">
+    Saved!
+  </div>
+
+  <script>
+    /**
+     * Ringside Scorecard — Single-File Amateur Boxing Judge App
+     * Built for Becky, Joseph, and Patrick
+     */
+
+    const STORAGE_KEY = 'ringside_scorecard_v5';
+    const OFFICIAL_METHODS = [
+      { code: 'UD', label: 'UD', full: 'Unanimous Decision' },
+      { code: 'SD', label: 'SD', full: 'Split Decision' },
+      { code: 'MD', label: 'MD', full: 'Majority Decision' },
+      { code: 'Draw', label: 'Draw', full: 'Draw' },
+      { code: 'KO/TKO', label: 'KO / TKO', full: 'KO / TKO' },
+      { code: 'RSC', label: 'RSC', full: 'Referee Stops Contest' },
+      { code: 'DQ', label: 'DQ', full: 'Disqualification' }
+    ];
+    const REACTION_TAGS = [
+      '✅ Clean Call',
+      '⚖️ Razor Close',
+      '🚨 Robbery!',
+      '🛑 Early Ref Stoppage'
+    ];
+
+    function createFreshRoundJudgeData() {
+      return {
+        redBlows: 0,
+        blueBlows: 0,
+        redKds: 0,
+        blueKds: 0,
+        redTripsIgnored: 0,
+        blueTripsIgnored: 0,
+        domination: null,      // 'red' | 'blue' | 'even' | null
+        competitiveness: null, // 'red' | 'blue' | 'even' | null
+        redFoul: 0,            // 0, 1, 2
+        blueFoul: 0
+      };
+    }
+
+    function createBoutObject({
+      id = null,
+      boutName = 'Bout 1',
+      redFighter = 'Red Corner',
+      blueFighter = 'Blue Corner',
+      weightClass = '',
+      totalRounds = 3,
+      isMainEvent = false
+    } = {}) {
+      return {
+        id: id || ('bout_' + Math.random().toString(36).slice(2, 9)),
+        boutName,
+        redFighter,
+        blueFighter,
+        weightClass,
+        totalRounds,
+        isMainEvent,
+        activeRound: 1,
+        skipped: false,
+        completed: false,
+        stoppage: null,       // { winner: 'red'|'blue', method: 'KO'|'TKO'|'RSC'|'DQ', round: number }
+        officialResult: null, // { winner: 'red'|'blue'|'draw', method: 'UD'|'SD'|'MD'|'Draw'|'KO/TKO'|'RSC'|'DQ', reaction: string, note: string }
+        judgeData: {}         // judgeData[round][judgeIdx]
+      };
+    }
+
+    function createDefaultAmateurCard() {
+      return [
+        createBoutObject({
+          id: 'bout_1',
+          boutName: 'Bout 1',
+          redFighter: 'Marcus Vance',
+          blueFighter: 'Devon Brooks',
+          weightClass: '141 lbs • 3x2',
+          totalRounds: 3,
+          isMainEvent: false
+        }),
+        createBoutObject({
+          id: 'bout_2',
+          boutName: 'Bout 2',
+          redFighter: 'Elena Cruz',
+          blueFighter: 'Maya Lin',
+          weightClass: '125 lbs • 3x2',
+          totalRounds: 3,
+          isMainEvent: false
+        }),
+        createBoutObject({
+          id: 'bout_3',
+          boutName: 'Bout 3',
+          redFighter: 'Tariq Hassan',
+          blueFighter: 'Leo Navarro',
+          weightClass: '152 lbs • 3x2',
+          totalRounds: 3,
+          isMainEvent: false
+        }),
+        createBoutObject({
+          id: 'bout_4',
+          boutName: 'Main Event',
+          redFighter: 'Korey',
+          blueFighter: 'Rematch Opponent',
+          weightClass: '147 lbs • Championship Rematch',
+          totalRounds: 3,
+          isMainEvent: true
+        })
+      ];
+    }
+
+    const DEFAULT_STATE = {
+      judges: ['Becky', 'Joseph', 'Patrick'],
+      activeJudgeIdx: 0,
+      activeTab: 'score',
+      roundDurationSec: 120,
+      nightCode: '',
+      liveBoutId: 'bout_1',
+      selectedBoutId: 'bout_1',
+      bouts: createDefaultAmateurCard()
+    };
+
+    let state = loadState();
+    let pendingConfirmAction = null;
+    let stoppageDraft = { winner: 'red', method: 'RSC', round: 1 };
+    let editingBoutId = null;
+
+    // PeerJS Live Night Sync State
+    let peerInstance = null;
+    let hostConnections = [];
+    let clientConnection = null;
+    let isNightHost = false;
+
+    // Round Clock State
+    let timerRemaining = state.roundDurationSec || 120;
+    let timerInterval = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        const bouts = Array.isArray(parsed.bouts) && parsed.bouts.length > 0
+          ? parsed.bouts
+          : createDefaultAmateurCard();
+        const selectedBoutId = bouts.some(b => b.id === parsed.selectedBoutId)
+          ? parsed.selectedBoutId
+          : bouts[0].id;
+
+        return {
+          judges: Array.isArray(parsed.judges) && parsed.judges.length === 3 ? parsed.judges : ['Becky', 'Joseph', 'Patrick'],
+          activeJudgeIdx: typeof parsed.activeJudgeIdx === 'number' ? parsed.activeJudgeIdx : 0,
+          activeTab: parsed.activeTab || 'score',
+          roundDurationSec: parsed.roundDurationSec || 120,
+          nightCode: parsed.nightCode || '',
+          liveBoutId: parsed.liveBoutId || selectedBoutId,
+          selectedBoutId,
+          bouts
+        };
+      } catch (e) {
+        console.error('Failed to load saved state:', e);
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState(broadcast = true) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error('Failed to save state:', e);
+      }
+      if (broadcast) {
+        broadcastNightSync();
+      }
+    }
+
+    function getSelectedBout() {
+      let bout = state.bouts.find(b => b.id === state.selectedBoutId);
+      if (!bout) {
+        if (state.bouts.length === 0) {
+          state.bouts.push(createBoutObject({ boutName: 'Bout 1' }));
+        }
+        bout = state.bouts[0];
+        state.selectedBoutId = bout.id;
+      }
+      return bout;
+    }
+
+    function getRoundJudgeData(bout, round, judgeIdx) {
+      if (!bout.judgeData[round]) bout.judgeData[round] = {};
+      if (!bout.judgeData[round][judgeIdx]) {
+        bout.judgeData[round][judgeIdx] = createFreshRoundJudgeData();
+      }
+      const d = bout.judgeData[round][judgeIdx];
+      d.redBlows = Number(d.redBlows) || 0;
+      d.blueBlows = Number(d.blueBlows) || 0;
+      d.redKds = Number(d.redKds) || 0;
+      d.blueKds = Number(d.blueKds) || 0;
+      d.redTripsIgnored = Number(d.redTripsIgnored) || 0;
+      d.blueTripsIgnored = Number(d.blueTripsIgnored) || 0;
+      d.redFoul = Number(d.redFoul) || 0;
+      d.blueFoul = Number(d.blueFoul) || 0;
+      return d;
+    }
+
+    function hasRoundActivity(data) {
+      if (!data) return false;
+      return (
+        data.redBlows > 0 ||
+        data.blueBlows > 0 ||
+        data.redKds > 0 ||
+        data.blueKds > 0 ||
+        data.redTripsIgnored > 0 ||
+        data.blueTripsIgnored > 0 ||
+        data.domination !== null ||
+        data.competitiveness !== null ||
+        data.redFoul > 0 ||
+        data.blueFoul > 0
+      );
+    }
+
+    // ==================== AUTOMATIC 10-POINT MUST SCORING ENGINE ====================
+
+    function calculateRoundAutoScore(data, redName, blueName) {
+      const rBlows = data.redBlows || 0;
+      const bBlows = data.blueBlows || 0;
+      const blowDiff = rBlows - bBlows;
+      const absBlowDiff = Math.abs(blowDiff);
+
+      const rKds = data.redKds || 0;
+      const bKds = data.blueKds || 0;
+      const netKd = rKds - bKds;
+      const absNetKd = Math.abs(netKd);
+
+      const needsTieBreaker = (netKd === 0) && (absBlowDiff <= 1);
+
+      let baseRed = 10;
+      let baseBlue = 10;
+      let reason = '';
+
+      if (absNetKd >= 3) {
+        if (netKd > 0) {
+          baseRed = 10;
+          baseBlue = 7;
+          reason = `${redName} scored ${absNetKd} net Legit KDs/Standing 8s → 10-7 ${redName}`;
+        } else {
+          baseRed = 7;
+          baseBlue = 10;
+          reason = `${blueName} scored ${absNetKd} net Legit KDs/Standing 8s → 10-7 ${blueName}`;
+        }
+      } else if (absNetKd === 2) {
+        if (netKd > 0) {
+          baseRed = 10;
+          baseBlue = 8;
+          reason = `${redName} scored 2 net Legit KDs/Standing 8s → 10-8 ${redName}`;
+        } else {
+          baseRed = 8;
+          baseBlue = 10;
+          reason = `${blueName} scored 2 net Legit KDs/Standing 8s → 10-8 ${blueName}`;
+        }
+      } else if (absNetKd === 1) {
+        if (netKd > 0) {
+          if (blowDiff >= 5) {
+            baseRed = 10;
+            baseBlue = 8;
+            reason = `${redName} Legit KD + ${blowDiff}-blow lead → 10-8 ${redName}`;
+          } else if (blowDiff <= -8) {
+            baseRed = 9;
+            baseBlue = 10;
+            reason = `${blueName} outlanded by ${Math.abs(blowDiff)} blows despite flash KD → 10-9 ${blueName}`;
+          } else {
+            baseRed = 10;
+            baseBlue = 9;
+            reason = `${redName} Legit KD/Standing 8 swings close round → 10-9 ${redName}`;
+          }
+        } else {
+          if ((-blowDiff) >= 5) {
+            baseRed = 8;
+            baseBlue = 10;
+            reason = `${blueName} Legit KD + ${Math.abs(blowDiff)}-blow lead → 10-8 ${blueName}`;
+          } else if (blowDiff >= 8) {
+            baseRed = 10;
+            baseBlue = 9;
+            reason = `${redName} outlanded by ${blowDiff} blows despite flash KD → 10-9 ${redName}`;
+          } else {
+            baseRed = 9;
+            baseBlue = 10;
+            reason = `${blueName} Legit KD/Standing 8 swings close round → 10-9 ${blueName}`;
+          }
+        }
+      } else {
+        // netKd === 0 (either 0-0 or equal KDs like 1-1 cancel out)
+        const equalKdPrefix = (rKds > 0 && rKds === bKds) ? `Equal ${rKds}-${bKds} KDs cancel out; ` : '';
+
+        if (absBlowDiff >= 2) {
+          const winnerIsRed = blowDiff > 0;
+          const winName = winnerIsRed ? redName : blueName;
+          const winBlows = winnerIsRed ? rBlows : bBlows;
+          const loseBlows = winnerIsRed ? bBlows : rBlows;
+          const isDominant = absBlowDiff >= 10 && (loseBlows === 0 || winBlows >= loseBlows * 2.5);
+
+          if (winnerIsRed) {
+            baseRed = 10;
+            baseBlue = isDominant ? 8 : 9;
+          } else {
+            baseBlue = 10;
+            baseRed = isDominant ? 8 : 9;
+          }
+
+          reason = isDominant
+            ? `${equalKdPrefix}${winName} +${absBlowDiff} dominant Quality Blows → 10-8 ${winName}`
+            : `${equalKdPrefix}${winName} +${absBlowDiff} Quality Blows → 10-9 ${winName}`;
+        } else {
+          // Blows within 1 -> Tie-Breaker #2 Domination -> #3 Competitiveness
+          if (data.domination === 'red') {
+            baseRed = 10;
+            baseBlue = 9;
+            reason = `${equalKdPrefix}Blows ${rBlows}–${bBlows} → ${redName} wins #2 Domination → 10-9 ${redName}`;
+          } else if (data.domination === 'blue') {
+            baseRed = 9;
+            baseBlue = 10;
+            reason = `${equalKdPrefix}Blows ${rBlows}–${bBlows} → ${blueName} wins #2 Domination → 10-9 ${blueName}`;
+          } else if (data.competitiveness === 'red') {
+            baseRed = 10;
+            baseBlue = 9;
+            reason = `${equalKdPrefix}Even Domination → ${redName} wins #3 Competitiveness → 10-9 ${redName}`;
+          } else if (data.competitiveness === 'blue') {
+            baseRed = 9;
+            baseBlue = 10;
+            reason = `${equalKdPrefix}Even Domination → ${blueName} wins #3 Competitiveness → 10-9 ${blueName}`;
+          } else {
+            baseRed = 10;
+            baseBlue = 10;
+            reason = `${equalKdPrefix}Dead even (${rBlows}–${bBlows}) — tap a Tie-Breaker above → 10-10`;
+          }
+        }
+      }
+
+      const finalRed = Math.max(0, baseRed - (data.redFoul || 0));
+      const finalBlue = Math.max(0, baseBlue - (data.blueFoul || 0));
+
+      if ((data.redFoul || 0) > 0 || (data.blueFoul || 0) > 0) {
+        const parts = [];
+        if (data.redFoul > 0) parts.push(`${redName} -${data.redFoul} foul`);
+        if (data.blueFoul > 0) parts.push(`${blueName} -${data.blueFoul} foul`);
+        reason += ` [${parts.join(', ')} → ${finalRed}-${finalBlue}]`;
+      }
+
+      let winnerSide = 'even';
+      if (finalRed > finalBlue) winnerSide = 'red';
+      else if (finalBlue > finalRed) winnerSide = 'blue';
+
+      return {
+        redScore: finalRed,
+        blueScore: finalBlue,
+        winnerSide,
+        reason,
+        needsTieBreaker
+      };
+    }
+
+    function evaluateBoutPanel(bout, judges) {
+      const redName = bout.redFighter.trim() || 'Red Corner';
+      const blueName = bout.blueFighter.trim() || 'Blue Corner';
+
+      const judgeTotals = judges.map((name, jIdx) => {
+        let red = 0;
+        let blue = 0;
+        let roundsScored = 0;
+
+        for (let r = 1; r <= bout.totalRounds; r++) {
+          const d = bout.judgeData[r]?.[jIdx];
+          if (hasRoundActivity(d)) {
+            const calc = calculateRoundAutoScore(d, redName, blueName);
+            red += calc.redScore;
+            blue += calc.blueScore;
+            roundsScored++;
+          }
+        }
+
+        let winner = 'draw';
+        if (red > blue) winner = 'red';
+        else if (blue > red) winner = 'blue';
+
+        return { name, jIdx, red, blue, roundsScored, winner };
+      });
+
+      const allRoundsScored = judgeTotals.every(j => j.roundsScored === bout.totalRounds);
+      const anyScored = judgeTotals.some(j => j.roundsScored > 0);
+
+      if (bout.stoppage) {
+        const winName = bout.stoppage.winner === 'red' ? redName : blueName;
+        return {
+          isComplete: true,
+          isStoppage: true,
+          winnerSide: bout.stoppage.winner,
+          winnerName: winName,
+          methodCode: bout.stoppage.method === 'RSC' ? 'RSC' : bout.stoppage.method === 'DQ' ? 'DQ' : 'KO/TKO',
+          decisionType: `${bout.stoppage.method} (Round ${bout.stoppage.round})`,
+          headline: `${winName} by ${bout.stoppage.method} (R${bout.stoppage.round})`,
+          subtext: 'Family Panel Stoppage',
+          outlierNote: null,
+          judgeTotals
+        };
+      }
+
+      if (!anyScored) {
+        return {
+          isComplete: false,
+          isStoppage: false,
+          winnerSide: null,
+          winnerName: null,
+          methodCode: null,
+          decisionType: 'No Scores Yet',
+          headline: 'Awaiting Family Scorecards',
+          subtext: 'Tap Quality Blows in the Score tab to auto-calculate.',
+          outlierNote: null,
+          judgeTotals
+        };
+      }
+
+      const redCards = judgeTotals.filter(j => j.winner === 'red');
+      const blueCards = judgeTotals.filter(j => j.winner === 'blue');
+      const drawCards = judgeTotals.filter(j => j.winner === 'draw');
+
+      let winnerSide = 'draw';
+      let winnerName = 'Draw';
+      let methodCode = 'Draw';
+      let decisionType = 'Draw';
+      let outlierNote = null;
+
+      if (redCards.length === 3) {
+        winnerSide = 'red';
+        winnerName = redName;
+        methodCode = 'UD';
+        decisionType = 'Unanimous Decision (UD)';
+        outlierNote = 'All 3 family judges agreed!';
+      } else if (blueCards.length === 3) {
+        winnerSide = 'blue';
+        winnerName = blueName;
+        methodCode = 'UD';
+        decisionType = 'Unanimous Decision (UD)';
+        outlierNote = 'All 3 family judges agreed!';
+      } else if (redCards.length === 2 && blueCards.length === 1) {
+        winnerSide = 'red';
+        winnerName = redName;
+        methodCode = 'SD';
+        decisionType = 'Split Decision (SD)';
+        outlierNote = `Outlier Judge: ${blueCards[0].name} scored it for ${blueName} (${blueCards[0].red}-${blueCards[0].blue})!`;
+      } else if (blueCards.length === 2 && redCards.length === 1) {
+        winnerSide = 'blue';
+        winnerName = blueName;
+        methodCode = 'SD';
+        decisionType = 'Split Decision (SD)';
+        outlierNote = `Outlier Judge: ${redCards[0].name} scored it for ${redName} (${redCards[0].red}-${redCards[0].blue})!`;
+      } else if (redCards.length === 2 && drawCards.length === 1) {
+        winnerSide = 'red';
+        winnerName = redName;
+        methodCode = 'MD';
+        decisionType = 'Majority Decision (MD)';
+        outlierNote = `Outlier Judge: ${drawCards[0].name} had it even (${drawCards[0].red}-${drawCards[0].blue}).`;
+      } else if (blueCards.length === 2 && drawCards.length === 1) {
+        winnerSide = 'blue';
+        winnerName = blueName;
+        methodCode = 'MD';
+        decisionType = 'Majority Decision (MD)';
+        outlierNote = `Outlier Judge: ${drawCards[0].name} had it even (${drawCards[0].red}-${drawCards[0].blue}).`;
+      } else if (drawCards.length === 3) {
+        winnerSide = 'draw';
+        winnerName = 'Draw';
+        methodCode = 'Draw';
+        decisionType = 'Unanimous Draw';
+        outlierNote = 'All 3 family judges scored it dead even!';
+      } else if (drawCards.length === 2) {
+        winnerSide = 'draw';
+        winnerName = 'Draw';
+        methodCode = 'Draw';
+        decisionType = 'Majority Draw';
+        const solo = redCards[0] || blueCards[0];
+        const soloPick = redCards[0] ? redName : blueName;
+        outlierNote = `Outlier Judge: ${solo.name} leaned ${soloPick} (${solo.red}-${solo.blue}).`;
+      } else {
+        winnerSide = 'draw';
+        winnerName = 'Draw';
+        methodCode = 'Draw';
+        decisionType = 'Split Draw';
+        outlierNote = '1 card Red, 1 card Blue, 1 card Draw!';
+      }
+
+      const headline = winnerSide === 'draw'
+        ? decisionType
+        : `${winnerName} — ${methodCode}`;
+
+      return {
+        isComplete: allRoundsScored,
+        isStoppage: false,
+        winnerSide,
+        winnerName,
+        methodCode,
+        decisionType,
+        headline,
+        subtext: allRoundsScored ? 'Family Official Verdict' : 'Live Unofficial Family Tally',
+        outlierNote,
+        judgeTotals
+      };
+    }
+
+    /**
+     * Checks whether an individual judge's card matched the Official Ring Result:
+     * - Winner Match: judge's bout winner matches official winner (or stoppage winner)
+     * - Exact Method Match: judge also matches the exact verdict method (e.g. UD vs SD vs RSC)
+     */
+    function evaluateJudgeVsOfficial(bout, jIdx, verdict) {
+      const off = bout.officialResult;
+      if (!off || !off.winner) return null;
+
+      const jt = verdict.judgeTotals[jIdx];
+      const hasCard = verdict.isStoppage || (jt && jt.roundsScored > 0);
+      if (!hasCard) return { hasCard: false };
+
+      const judgePick = verdict.isStoppage ? bout.stoppage.winner : jt.winner;
+      const winnerHit = judgePick === off.winner;
+
+      let exactHit = false;
+      if (winnerHit && off.method) {
+        if (verdict.isStoppage) {
+          const stopCode = bout.stoppage.method === 'RSC' ? 'RSC' : bout.stoppage.method === 'DQ' ? 'DQ' : 'KO/TKO';
+          exactHit = stopCode === off.method;
+        } else {
+          exactHit = verdict.methodCode === off.method;
+        }
+      }
+
+      return {
+        hasCard: true,
+        judgePick,
+        winnerHit,
+        exactHit
+      };
+    }
+
+    // ==================== URL HASH SHARING (#card=...) & OFFLINE CODES ====================
+
+    function encodeCardToUrlHash() {
+      const compactBouts = state.bouts.map(b => ({
+        i: b.id,
+        n: b.boutName,
+        r: b.redFighter,
+        b: b.blueFighter,
+        w: b.weightClass || '',
+        t: b.totalRounds || 3,
+        m: b.isMainEvent ? 1 : 0,
+        s: b.skipped ? 1 : 0
+      }));
+      const payload = {
+        v: 5,
+        j: state.judges,
+        c: state.nightCode || '',
+        l: state.liveBoutId || '',
+        bouts: compactBouts
+      };
+      const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+      const baseUrl = window.location.href.split('#')[0];
+      return `${baseUrl}#card=${b64}`;
+    }
+
+    function checkUrlHashForBoutSheet() {
+      try {
+        const hash = window.location.hash || '';
+        if (!hash.includes('card=')) return false;
+        const match = hash.match(/card=([A-Za-z0-9+/=]+)/);
+        if (!match) return false;
+        const jsonStr = decodeURIComponent(escape(atob(match[1])));
+        const payload = JSON.parse(jsonStr);
+        if (!Array.isArray(payload.bouts) || payload.bouts.length === 0) return false;
+
+        if (Array.isArray(payload.j) && payload.j.length === 3) {
+          state.judges = payload.j;
+        }
+        state.bouts = payload.bouts.map((item, idx) => {
+          const b = createBoutObject({
+            id: item.i || `shared_${idx + 1}`,
+            boutName: item.n || `Bout ${idx + 1}`,
+            redFighter: item.r || 'Red Corner',
+            blueFighter: item.b || 'Blue Corner',
+            weightClass: item.w || '',
+            totalRounds: item.t || 3,
+            isMainEvent: Boolean(item.m)
+          });
+          b.skipped = Boolean(item.s);
+          return b;
+        });
+        state.selectedBoutId = state.bouts[0].id;
+        state.liveBoutId = payload.l || state.bouts[0].id;
+        if (payload.c) state.nightCode = payload.c.toUpperCase();
+
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        saveState(false);
+        showToast(`Loaded ${state.bouts.length} bouts from shared card!`);
+        return true;
+      } catch (e) {
+        console.warn('Hash parse skipped:', e);
+        return false;
+      }
+    }
+
+    async function shareBoutSheetLink() {
+      const shareUrl = encodeCardToUrlHash();
+      const text = `Ringside Scorecard — Tonight's Fight Card (${state.bouts.length} bouts):`;
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'Ringside Scorecard — Fight Night Card',
+            text,
+            url: shareUrl
+          });
+          return;
+        } catch (e) {}
+      }
+      copyTextToClipboard(shareUrl, 'Copied Bout Sheet Link! Text it to Joseph & Patrick.');
+    }
+
+    function generateBoutJudgeCode(judgeIdx) {
+      const b = getSelectedBout();
+      const roundsCompact = {};
+      for (let r = 1; r <= b.totalRounds; r++) {
+        const d = b.judgeData[r]?.[judgeIdx];
+        if (hasRoundActivity(d)) {
+          roundsCompact[r] = [
+            d.redBlows || 0,
+            d.blueBlows || 0,
+            d.redKds || 0,
+            d.blueKds || 0,
+            d.redTripsIgnored || 0,
+            d.blueTripsIgnored || 0,
+            d.domination || '',
+            d.competitiveness || '',
+            d.redFoul || 0,
+            d.blueFoul || 0
+          ];
+        }
+      }
+      const payload = {
+        v: 5,
+        scope: 'bout',
+        bid: b.id,
+        j: judgeIdx,
+        jn: state.judges[judgeIdx],
+        rf: b.redFighter,
+        bf: b.blueFighter,
+        r: roundsCompact
+      };
+      return `RSB:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
+    }
+
+    function generateWholeNightJudgeCode(judgeIdx) {
+      const boutsMap = {};
+      state.bouts.forEach(b => {
+        const roundsCompact = {};
+        for (let r = 1; r <= b.totalRounds; r++) {
+          const d = b.judgeData[r]?.[judgeIdx];
+          if (hasRoundActivity(d)) {
+            roundsCompact[r] = [
+              d.redBlows || 0,
+              d.blueBlows || 0,
+              d.redKds || 0,
+              d.blueKds || 0,
+              d.redTripsIgnored || 0,
+              d.blueTripsIgnored || 0,
+              d.domination || '',
+              d.competitiveness || '',
+              d.redFoul || 0,
+              d.blueFoul || 0
+            ];
+          }
+        }
+        if (Object.keys(roundsCompact).length > 0) {
+          boutsMap[b.id] = roundsCompact;
+        }
+      });
+      const payload = {
+        v: 5,
+        scope: 'night',
+        j: judgeIdx,
+        jn: state.judges[judgeIdx],
+        bouts: boutsMap
+      };
+      return `RSN:${btoa(unescape(encodeURIComponent(JSON.stringify(payload))))}`;
+    }
+
+    function applyImportedScoreCode(rawCode) {
+      try {
+        const trimmed = rawCode.trim();
+        let b64 = trimmed;
+        if (trimmed.startsWith('RSB:') || trimmed.startsWith('RSN:')) {
+          b64 = trimmed.slice(4);
+        }
+        const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
+        if (payload.v !== 5 || typeof payload.j !== 'number' || payload.j < 0 || payload.j > 2) {
+          throw new Error('Invalid code');
+        }
+        const jIdx = payload.j;
+        if (payload.jn) state.judges[jIdx] = payload.jn;
+
+        if (payload.scope === 'night') {
+          Object.entries(payload.bouts || {}).forEach(([boutId, roundsObj]) => {
+            const target = state.bouts.find(b => b.id === boutId);
+            if (!target) return;
+            Object.entries(roundsObj || {}).forEach(([rStr, arr]) => {
+              const r = parseInt(rStr, 10);
+              if (!target.judgeData[r]) target.judgeData[r] = {};
+              target.judgeData[r][jIdx] = {
+                redBlows: arr[0] || 0,
+                blueBlows: arr[1] || 0,
+                redKds: arr[2] || 0,
+                blueKds: arr[3] || 0,
+                redTripsIgnored: arr[4] || 0,
+                blueTripsIgnored: arr[5] || 0,
+                domination: arr[6] || null,
+                competitiveness: arr[7] || null,
+                redFoul: arr[8] || 0,
+                blueFoul: arr[9] || 0
+              };
+            });
+          });
+          saveState();
+          renderAll();
+          showToast(`Merged ${state.judges[jIdx]}'s whole-night cards!`);
+          return true;
+        } else {
+          const target = state.bouts.find(b => b.id === payload.bid)
+            || state.bouts.find(b => b.redFighter.toLowerCase() === (payload.rf || '').toLowerCase()
+              && b.blueFighter.toLowerCase() === (payload.bf || '').toLowerCase())
+            || getSelectedBout();
+
+          Object.entries(payload.r || {}).forEach(([rStr, arr]) => {
+            const r = parseInt(rStr, 10);
+            if (!target.judgeData[r]) target.judgeData[r] = {};
+            target.judgeData[r][jIdx] = {
+              redBlows: arr[0] || 0,
+              blueBlows: arr[1] || 0,
+              redKds: arr[2] || 0,
+              blueKds: arr[3] || 0,
+              redTripsIgnored: arr[4] || 0,
+              blueTripsIgnored: arr[5] || 0,
+              domination: arr[6] || null,
+              competitiveness: arr[7] || null,
+              redFoul: arr[8] || 0,
+              blueFoul: arr[9] || 0
+            };
+          });
+          state.selectedBoutId = target.id;
+          saveState();
+          renderAll();
+          showToast(`Merged ${state.judges[jIdx]}'s card onto ${target.boutName}!`);
+          return true;
+        }
+      } catch (e) {
+        showToast('Could not read that Score Code. Check & try again.');
+        return false;
+      }
+    }
+
+    async function shareCodeString(code, title, msg) {
+      if (navigator.share) {
+        try {
+          await navigator.share({ title, text: `${title}:\n${code}` });
+          return;
+        } catch (e) {}
+      }
+      copyTextToClipboard(code, msg);
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+          .then(() => showToast(successMsg))
+          .catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast(successMsg);
+    }
+
+    // ==================== SINGLE-NIGHT PEERJS LIVE SYNC ====================
+
+    function generateNightCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function updateSyncUi(statusText, isConnected) {
+      const pill = document.getElementById('peerStatusPill');
+      const label = document.getElementById('syncBtnLabel');
+      const detail = document.getElementById('nightSyncStatusText');
+      if (pill) {
+        pill.textContent = isConnected ? 'Live Connected' : 'Standby';
+        pill.className = isConnected
+          ? 'px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300'
+          : 'px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400';
+      }
+      if (label) {
+        label.textContent = isConnected ? `Room ${state.nightCode}` : 'Night Sync';
+      }
+      if (detail && statusText) detail.textContent = statusText;
+    }
+
+    function hostNightRoom() {
+      if (typeof Peer === 'undefined') {
+        showToast('Live Sync offline — use Share Card & Offline Score Codes!');
+        return;
+      }
+      if (peerInstance) {
+        try { peerInstance.destroy(); } catch (e) {}
+      }
+      hostConnections = [];
+      isNightHost = true;
+      const code = generateNightCode();
+      state.nightCode = code;
+      saveState(false);
+
+      document.getElementById('activeNightBox').classList.remove('hidden');
+      document.getElementById('nightCodeDisplay').textContent = code;
+      updateSyncUi('Starting Night Room...', false);
+
+      peerInstance = new Peer(`ringside-night-${code}`);
+
+      peerInstance.on('open', () => {
+        updateSyncUi('Night Room Open! Waiting for Joseph & Patrick...', true);
+        showToast(`Night Room ${code} is live!`);
+      });
+
+      peerInstance.on('connection', conn => {
+        hostConnections.push(conn);
+        updateSyncUi(`${hostConnections.length} phone(s) connected to Night ${code}!`, true);
+
+        conn.on('open', () => {
+          conn.send({
+            type: 'FULL_NIGHT_STATE',
+            judges: state.judges,
+            liveBoutId: state.liveBoutId,
+            bouts: state.bouts
+          });
+        });
+
+        conn.on('data', msg => handleIncomingNightMessage(msg));
+        conn.on('close', () => {
+          hostConnections = hostConnections.filter(c => c !== conn);
+          updateSyncUi(`${hostConnections.length} phone(s) connected to Night ${code}.`, hostConnections.length > 0);
+        });
+      });
+
+      peerInstance.on('error', () => {
+        updateSyncUi('Peer server busy — Offline Score Codes still work 100%!', false);
+      });
+    }
+
+    function joinNightRoom(rawCode) {
+      const code = rawCode.trim().toUpperCase();
+      if (code.length < 4) {
+        showToast('Enter the 4-letter Night Code');
+        return;
+      }
+      if (typeof Peer === 'undefined') {
+        showToast('Live Sync offline — use Offline Score Codes!');
+        return;
+      }
+      if (peerInstance) {
+        try { peerInstance.destroy(); } catch (e) {}
+      }
+      isNightHost = false;
+      state.nightCode = code;
+      saveState(false);
+      updateSyncUi(`Connecting to Night ${code}...`, false);
+
+      peerInstance = new Peer();
+      peerInstance.on('open', () => {
+        const conn = peerInstance.connect(`ringside-night-${code}`);
+        clientConnection = conn;
+
+        conn.on('open', () => {
+          updateSyncUi(`Connected to Night ${code}!`, true);
+          showToast(`Joined Night Room ${code}!`);
+          sendMyJudgeBoutsToHost();
+        });
+
+        conn.on('data', msg => handleIncomingNightMessage(msg));
+        conn.on('close', () => updateSyncUi('Disconnected from Night Room', false));
+      });
+
+      peerInstance.on('error', () => {
+        updateSyncUi('Could not reach Night Room — use Offline Score Codes!', false);
+        showToast('Could not connect — check code or use Offline Score Codes');
+      });
+    }
+
+    function sendMyJudgeBoutsToHost() {
+      if (!clientConnection || !clientConnection.open) return;
+      const myIdx = state.activeJudgeIdx;
+      const myCardsByBout = {};
+      state.bouts.forEach(b => {
+        const rounds = {};
+        for (let r = 1; r <= b.totalRounds; r++) {
+          if (b.judgeData[r]?.[myIdx]) {
+            rounds[r] = b.judgeData[r][myIdx];
+          }
+        }
+        myCardsByBout[b.id] = rounds;
+      });
+      clientConnection.send({
+        type: 'JUDGE_NIGHT_UPDATE',
+        judgeIdx: myIdx,
+        judgeName: state.judges[myIdx],
+        myCardsByBout
+      });
+    }
+
+    function broadcastNightSync() {
+      if (isNightHost && hostConnections.length > 0) {
+        const packet = {
+          type: 'FULL_NIGHT_STATE',
+          judges: state.judges,
+          liveBoutId: state.liveBoutId,
+          bouts: state.bouts
+        };
+        hostConnections.forEach(c => {
+          if (c.open) c.send(packet);
+        });
+      } else if (!isNightHost && clientConnection && clientConnection.open) {
+        sendMyJudgeBoutsToHost();
+      }
+    }
+
+    function handleIncomingNightMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+      const myIdx = state.activeJudgeIdx;
+
+      if (msg.type === 'FULL_NIGHT_STATE' && Array.isArray(msg.bouts)) {
+        if (Array.isArray(msg.judges) && msg.judges.length === 3) {
+          state.judges = msg.judges;
+        }
+        if (msg.liveBoutId) state.liveBoutId = msg.liveBoutId;
+
+        const localMap = new Map(state.bouts.map(b => [b.id, b]));
+        state.bouts = msg.bouts.map(rb => {
+          const localB = localMap.get(rb.id);
+          const mergedJD = structuredClone(rb.judgeData || {});
+          if (localB && localB.judgeData) {
+            Object.entries(localB.judgeData).forEach(([r, jMap]) => {
+              if (jMap && jMap[myIdx]) {
+                if (!mergedJD[r]) mergedJD[r] = {};
+                mergedJD[r][myIdx] = jMap[myIdx];
+              }
+            });
+          }
+          return {
+            ...createBoutObject(rb),
+            skipped: Boolean(rb.skipped),
+            completed: Boolean(rb.completed),
+            stoppage: rb.stoppage || null,
+            officialResult: rb.officialResult || null,
+            activeRound: localB ? localB.activeRound : 1,
+            judgeData: mergedJD
+          };
+        });
+        saveState(false);
+        renderAll();
+      } else if (msg.type === 'JUDGE_NIGHT_UPDATE' && typeof msg.judgeIdx === 'number') {
+        const jIdx = msg.judgeIdx;
+        if (msg.judgeName) state.judges[jIdx] = msg.judgeName;
+        Object.entries(msg.myCardsByBout || {}).forEach(([boutId, rounds]) => {
+          const target = state.bouts.find(b => b.id === boutId);
+          if (target) {
+            Object.entries(rounds || {}).forEach(([r, d]) => {
+              if (!target.judgeData[r]) target.judgeData[r] = {};
+              target.judgeData[r][jIdx] = d;
+            });
+          }
+        });
+        saveState(true);
+        renderAll();
+      }
+    }
+
+    // ==================== BULK BOUT SHEET PARSER ====================
+
+    function parseBulkBoutLines(rawText) {
+      const lines = rawText
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const parsed = [];
+      lines.forEach((line, idx) => {
+        let work = line;
+        const isMainEvent = /main\s*event/i.test(work);
+        let boutName = `Bout ${idx + 1}`;
+        let weightClass = '';
+        let totalRounds = 3;
+
+        const parenMatch = work.match(/\(([^)]+)\)/);
+        if (parenMatch) {
+          weightClass = parenMatch[1].trim();
+          const rdsMatch = weightClass.match(/(\d+)\s*(?:x|rds?|rounds?)/i);
+          if (rdsMatch) totalRounds = parseInt(rdsMatch[1], 10) || 3;
+          work = work.replace(parenMatch[0], '').trim();
+        }
+
+        const prefixMatch = work.match(/^(?:(bout\s*#?\d+|co-?main(?:\s*event)?|main\s*event|\d+))\s*[:.)\-–]\s*(.+)$/i);
+        if (prefixMatch) {
+          const rawLabel = prefixMatch[1].trim();
+          boutName = /^\d+$/.test(rawLabel) ? `Bout ${rawLabel}` : rawLabel;
+          work = prefixMatch[2].trim();
+        } else if (isMainEvent) {
+          boutName = 'Main Event';
+        }
+
+        const vsParts = work.split(/\s+(?:vs\.?|v\.?)\s+/i);
+        if (vsParts.length >= 2) {
+          const redFighter = vsParts[0].trim();
+          let blueFighter = vsParts.slice(1).join(' vs ').trim();
+          const dashSplit = blueFighter.split(/\s+[-–]\s+/);
+          if (dashSplit.length > 1) {
+            blueFighter = dashSplit[0].trim();
+            if (!weightClass) weightClass = dashSplit.slice(1).join(' - ').trim();
+          }
+          parsed.push(createBoutObject({
+            boutName,
+            redFighter: redFighter || 'Red Corner',
+            blueFighter: blueFighter || 'Blue Corner',
+            weightClass,
+            totalRounds,
+            isMainEvent
+          }));
+        }
+      });
+
+      return parsed;
+    }
+
+    // ==================== AUDIO BELL, HAPTICS & TOAST ====================
+
+    function playBoxingBell(strikes = 1) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        for (let s = 0; s < strikes; s++) {
+          const startTime = ctx.currentTime + s * 0.35;
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc1.type = 'sine';
+          osc2.type = 'triangle';
+          osc1.frequency.setValueAtTime(880, startTime);
+          osc2.frequency.setValueAtTime(1318.5, startTime);
+          gain.gain.setValueAtTime(0.32, startTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, startTime + 1.05);
+          osc1.connect(gain);
+          osc2.connect(gain);
+          gain.connect(ctx.destination);
+          osc1.start(startTime);
+          osc2.start(startTime);
+          osc1.stop(startTime + 1.1);
+          osc2.stop(startTime + 1.1);
+        }
+      } catch (e) {}
+    }
+
+    function triggerHaptic(ms = 18) {
+      if (navigator.vibrate) {
+        try { navigator.vibrate(ms); } catch (e) {}
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+
+    function renderNavigationAndHeader() {
+      const activeJudge = state.judges[state.activeJudgeIdx] || 'Becky';
+      const selectedBout = getSelectedBout();
+      document.getElementById('headerSubtitle').textContent =
+        `Judge: ${activeJudge} • ${selectedBout.boutName}`;
+
+      // Top Live Badge
+      const topLiveBadge = document.getElementById('liveRingHeaderBadge');
+      if (selectedBout.id === state.liveBoutId && !selectedBout.skipped) {
+        topLiveBadge.classList.remove('hidden');
+      } else {
+        topLiveBadge.classList.add('hidden');
+      }
+
+      // Bottom Tabs
+      document.querySelectorAll('.bottom-tab').forEach(btn => {
+        const isActive = btn.dataset.tab === state.activeTab;
+        btn.className = isActive
+          ? 'bottom-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95 bg-champGold text-slate-950 shadow'
+          : 'bottom-tab min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition active:scale-95 text-slate-400 hover:text-white';
+      });
+
+      // Active View Visibility
+      ['score', 'sheet', 'table', 'recap'].forEach(tab => {
+        const el = document.getElementById(`view-${tab}`);
+        if (tab === state.activeTab) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      });
+
+      // Live In Ring Jump Banner (shown if live bout is different from selected bout)
+      const liveBout = state.bouts.find(b => b.id === state.liveBoutId && !b.skipped);
+      const banner = document.getElementById('liveRingBanner');
+      if (liveBout && liveBout.id !== state.selectedBoutId) {
+        banner.classList.remove('hidden');
+        document.getElementById('liveRingBannerTitle').textContent =
+          `${liveBout.boutName}: ${liveBout.redFighter} vs ${liveBout.blueFighter}`;
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function renderTimer() {
+      const mins = Math.floor(timerRemaining / 60);
+      const secs = timerRemaining % 60;
+      document.getElementById('timerDisplay').textContent =
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      document.getElementById('timerPresetBtn').textContent =
+        state.roundDurationSec === 180 ? '3:00' : '2:00';
+      document.getElementById('timerStartPauseBtn').textContent =
+        timerInterval ? 'Pause' : 'Start';
+    }
+
+    function renderScoreTab() {
+      const b = getSelectedBout();
+      const jIdx = state.activeJudgeIdx;
+      const judgeName = state.judges[jIdx];
+      const redName = b.redFighter.trim() || 'Red Corner';
+      const blueName = b.blueFighter.trim() || 'Blue Corner';
+      const r = b.activeRound;
+      const data = getRoundJudgeData(b, r, jIdx);
+
+      // Set Live Button in Judge Booth
+      const liveBtn = document.getElementById('boothSetLiveBtn');
+      const isLive = b.id === state.liveBoutId;
+      liveBtn.className = isLive
+        ? 'min-h-[32px] px-2.5 py-1 rounded-lg border border-emerald-400 bg-emerald-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wide shadow transition active:scale-95'
+        : 'min-h-[32px] px-2.5 py-1 rounded-lg border border-arena-border bg-arena-bg text-slate-400 hover:text-white text-[10px] font-bold uppercase tracking-wide transition active:scale-95';
+      liveBtn.textContent = isLive ? '🔴 Live In Ring' : 'Set Live';
+
+      // Active Judge Pills
+      document.getElementById('activeJudgePills').innerHTML = state.judges.map((name, idx) => {
+        const active = idx === jIdx;
+        let doneCount = 0;
+        for (let roundIdx = 1; roundIdx <= b.totalRounds; roundIdx++) {
+          if (hasRoundActivity(b.judgeData[roundIdx]?.[idx])) doneCount++;
+        }
+        return `
+          <button
+            type="button"
+            onclick="selectActiveJudge(${idx})"
+            class="min-h-[44px] py-1.5 px-2 rounded-xl border text-xs sm:text-sm flex flex-col items-center justify-center transition active:scale-95 ${
+              active
+                ? 'bg-champGold text-slate-950 border-champGold shadow-md font-extrabold'
+                : 'bg-arena-bg text-slate-300 border-arena-border hover:text-white font-bold'
+            }"
+          >
+            <span class="truncate max-w-full">${escapeHtml(name)}</span>
+            <span class="text-[10px] ${active ? 'text-slate-900 font-bold' : 'text-slate-500'}">
+              ${doneCount}/${b.totalRounds} Rds
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      // Bout Quick-Switcher Dropdown
+      const selectEl = document.getElementById('boutQuickSelect');
+      selectEl.innerHTML = state.bouts.map(item => {
+        const prefix = item.skipped ? '[SKIPPED] ' : (item.isMainEvent ? '⭐ ' : '');
+        const liveSuffix = item.id === state.liveBoutId ? ' [LIVE]' : '';
+        return `<option value="${item.id}" ${item.id === b.id ? 'selected' : ''}>${prefix}${escapeHtml(item.boutName)}: ${escapeHtml(item.redFighter)} vs ${escapeHtml(item.blueFighter)}${liveSuffix}</option>`;
+      }).join('');
+
+      // Quick-Switch Horizontal Pills
+      const activeBouts = state.bouts.filter(item => !item.skipped);
+      document.getElementById('quickBoutStrip').innerHTML = activeBouts.map(item => {
+        const isSel = item.id === b.id;
+        const isItemLive = item.id === state.liveBoutId;
+        return `
+          <button
+            type="button"
+            onclick="selectBoutId('${item.id}')"
+            class="shrink-0 min-h-[38px] px-2.5 py-1 rounded-xl border text-left transition active:scale-95 ${
+              isSel
+                ? 'bg-champGold text-slate-950 border-champGold font-extrabold shadow'
+                : 'bg-arena-bg text-slate-300 border-arena-border hover:text-white font-bold'
+            }"
+          >
+            <span class="text-[11px] uppercase tracking-wide">
+              ${item.isMainEvent ? '⭐ ' : ''}${escapeHtml(item.boutName)}
+              ${isItemLive ? '<span class="ml-1 px-1 rounded bg-emerald-500 text-slate-950 text-[9px] font-black">LIVE</span>' : ''}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      // Early Stoppage Banner
+      const banner = document.getElementById('stoppageBanner');
+      if (b.stoppage) {
+        const winName = b.stoppage.winner === 'red' ? redName : blueName;
+        banner.classList.remove('hidden', 'border-cornerRed', 'border-cornerBlue');
+        banner.classList.add(b.stoppage.winner === 'red' ? 'border-cornerRed' : 'border-cornerBlue');
+        document.getElementById('stoppageText').textContent =
+          `${winName} wins by ${b.stoppage.method} (R${b.stoppage.round})`;
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      // Round Tabs (R1, R2, R3...)
+      let roundsHtml = '';
+      for (let roundIdx = 1; roundIdx <= b.totalRounds; roundIdx++) {
+        const isActive = roundIdx === r;
+        const hasActivity = hasRoundActivity(b.judgeData[roundIdx]?.[jIdx]);
+        const dotColor = hasActivity ? 'bg-emerald-400' : 'bg-slate-600';
+
+        roundsHtml += `
+          <button
+            type="button"
+            onclick="selectRound(${roundIdx})"
+            class="shrink-0 min-w-[52px] min-h-[44px] py-1.5 px-2.5 rounded-xl border font-extrabold text-sm flex flex-col items-center justify-center gap-1 transition active:scale-95 ${
+              isActive
+                ? 'bg-arena-elevated border-champGold text-white shadow'
+                : 'bg-arena-card border-arena-border text-slate-400 hover:text-white'
+            }"
+          >
+            <span>R${roundIdx}</span>
+            <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+          </button>
+        `;
+      }
+      document.getElementById('roundSwitcher').innerHTML = roundsHtml;
+
+      // Tap Card Values
+      document.getElementById('tapPadRoundNum').textContent = r;
+      document.getElementById('redPadName').textContent = redName;
+      document.getElementById('bluePadName').textContent = blueName;
+      document.getElementById('redBlowCount').textContent = data.redBlows;
+      document.getElementById('blueBlowCount').textContent = data.blueBlows;
+      document.getElementById('redKdCount').textContent = data.redKds;
+      document.getElementById('blueKdCount').textContent = data.blueKds;
+      document.getElementById('redTripCount').textContent = data.redTripsIgnored;
+      document.getElementById('blueTripCount').textContent = data.blueTripsIgnored;
+      document.getElementById('redFoulVal').textContent = data.redFoul > 0 ? `-${data.redFoul}` : '0';
+      document.getElementById('blueFoulVal').textContent = data.blueFoul > 0 ? `-${data.blueFoul}` : '0';
+
+      // Check Amateur Knockdown Limit (3 in a round OR 4 across the bout)
+      let boutRedKds = 0;
+      let boutBlueKds = 0;
+      for (let roundIdx = 1; roundIdx <= b.totalRounds; roundIdx++) {
+        const rdData = b.judgeData[roundIdx]?.[jIdx];
+        if (rdData) {
+          boutRedKds += rdData.redKds || 0;
+          boutBlueKds += rdData.blueKds || 0;
+        }
+      }
+
+      const kdAlert = document.getElementById('kdRuleAlertBanner');
+      if (data.redKds >= 3 || data.blueKds >= 3 || boutRedKds >= 4 || boutBlueKds >= 4) {
+        const redHit = data.redKds >= 3 || boutRedKds >= 4;
+        const dominantName = redHit ? redName : blueName;
+        const detail = (data.redKds >= 3 || data.blueKds >= 3)
+          ? `${Math.max(data.redKds, data.blueKds)} Legit KDs/Standing 8s in Round ${r} (3-Count Round Limit)`
+          : `${Math.max(boutRedKds, boutBlueKds)} Legit KDs/Standing 8s across the bout (4-Count Bout Limit)`;
+        kdAlert.classList.remove('hidden');
+        document.getElementById('kdRuleAlertText').textContent =
+          `${dominantName} reached ${detail}! Tap below to log an amateur RSC stoppage.`;
+      } else {
+        kdAlert.classList.add('hidden');
+      }
+
+      // Compute Automatic Score
+      const calc = calculateRoundAutoScore(data, redName, blueName);
+
+      // Tie-Breaker Panel Highlight & Auto-Expansion
+      const tbCard = document.getElementById('tieBreakerCard');
+      const tbBadge = document.getElementById('tieBreakerBadge');
+      if (calc.needsTieBreaker && hasRoundActivity(data)) {
+        tbCard.className = 'bg-arena-card border-2 border-champGold/70 rounded-2xl p-3.5 space-y-3 transition gold-glow';
+        tbBadge.className = 'px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase bg-champGold/20 border border-champGold/40 text-champGold shrink-0';
+        tbBadge.textContent = 'Tie-Breaker Needed';
+      } else {
+        tbCard.className = 'bg-arena-card border border-arena-border rounded-2xl p-3.5 space-y-3 transition';
+        tbBadge.className = 'px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase bg-arena-bg border border-arena-border text-slate-400 shrink-0';
+        tbBadge.textContent = 'If Within 1 Blow';
+      }
+
+      const tbOptions = [
+        { val: 'red', label: redName, activeCls: 'bg-cornerRed border-rose-300 text-white font-extrabold' },
+        { val: 'even', label: 'Even', activeCls: 'bg-slate-600 border-slate-300 text-white font-extrabold' },
+        { val: 'blue', label: blueName, activeCls: 'bg-cornerBlue border-blue-300 text-white font-extrabold' }
+      ];
+
+      document.getElementById('dominationButtons').innerHTML = tbOptions.map(opt => {
+        const isSel = data.domination === opt.val;
+        return `
+          <button
+            type="button"
+            onclick="setTieBreaker('domination', '${opt.val}')"
+            class="min-h-[42px] px-2 py-2 rounded-xl border text-xs truncate transition active:scale-95 ${
+              isSel ? opt.activeCls : 'bg-arena-bg border-arena-border text-slate-300 hover:text-white font-semibold'
+            }"
+          >${escapeHtml(opt.label)}</button>
+        `;
+      }).join('');
+
+      document.getElementById('competitivenessButtons').innerHTML = tbOptions.map(opt => {
+        const isSel = data.competitiveness === opt.val;
+        return `
+          <button
+            type="button"
+            onclick="setTieBreaker('competitiveness', '${opt.val}')"
+            class="min-h-[42px] px-2 py-2 rounded-xl border text-xs truncate transition active:scale-95 ${
+              isSel ? opt.activeCls : 'bg-arena-bg border-arena-border text-slate-300 hover:text-white font-semibold'
+            }"
+          >${escapeHtml(opt.label)}</button>
+        `;
+      }).join('');
+
+      // Live Automatic 10-Point Must Score Display
+      document.getElementById('autoScoreRoundNum').textContent = r;
+      document.getElementById('autoScoreJudgeName').textContent = judgeName;
+      document.getElementById('autoScoreReasonPill').textContent = calc.reason;
+
+      const scoreBox = document.getElementById('computedScoreBox');
+      const sideLabel = document.getElementById('computedWinnerSideLabel');
+      const digits = document.getElementById('computedScoreDigits');
+      digits.textContent = `${calc.redScore} - ${calc.blueScore}`;
+
+      if (calc.winnerSide === 'red') {
+        scoreBox.className = 'px-3.5 py-2 rounded-2xl border-2 border-cornerRed bg-cornerRed/20 text-rose-100 text-center shrink-0';
+        sideLabel.textContent = redName;
+      } else if (calc.winnerSide === 'blue') {
+        scoreBox.className = 'px-3.5 py-2 rounded-2xl border-2 border-cornerBlue bg-cornerBlue/20 text-blue-100 text-center shrink-0';
+        sideLabel.textContent = blueName;
+      } else {
+        scoreBox.className = 'px-3.5 py-2 rounded-2xl border-2 border-slate-500 bg-slate-800/80 text-white text-center shrink-0';
+        sideLabel.textContent = 'EVEN';
+      }
+
+      // Running Bout Total Bar Across All Rounds
+      const verdict = evaluateBoutPanel(b, state.judges);
+      const myTotal = verdict.judgeTotals[jIdx];
+      document.getElementById('runningJudgeLabel').textContent = judgeName;
+      document.getElementById('runningBoutDigits').textContent = `${myTotal.red} - ${myTotal.blue}`;
+
+      let pickText = `Even on ${judgeName}'s card (${myTotal.red}–${myTotal.blue})`;
+      if (myTotal.roundsScored === 0) {
+        pickText = `Tap blows above to start ${judgeName}'s card`;
+      } else if (myTotal.winner === 'red') {
+        pickText = `${redName} ahead on ${judgeName}'s card`;
+      } else if (myTotal.winner === 'blue') {
+        pickText = `${blueName} ahead on ${judgeName}'s card`;
+      }
+      document.getElementById('runningBoutPickText').textContent = pickText;
+
+      const nextBtn = document.getElementById('nextRoundQuickBtn');
+      nextBtn.textContent = r < b.totalRounds ? 'Next Rd →' : 'Verdict →';
+    }
+
+    function renderBoutSheetTab() {
+      document.getElementById('sheetJudgePills').innerHTML = state.judges.map((name, idx) => {
+        const active = idx === state.activeJudgeIdx;
+        return `
+          <button
+            type="button"
+            onclick="selectActiveJudge(${idx})"
+            class="min-h-[44px] py-2 px-2 rounded-xl border text-xs sm:text-sm transition active:scale-95 ${
+              active
+                ? 'bg-champGold text-slate-950 border-champGold shadow-md font-extrabold'
+                : 'bg-arena-bg text-slate-300 border-arena-border hover:text-white font-bold'
+            }"
+          >${escapeHtml(name)}</button>
+        `;
+      }).join('');
+
+      const container = document.getElementById('boutSheetListContainer');
+      if (state.bouts.length === 0) {
+        container.innerHTML = `
+          <div class="bg-arena-card border border-arena-border rounded-2xl p-8 text-center space-y-3">
+            <div class="text-3xl">📋</div>
+            <h3 class="font-bold text-white">No Bouts on Tonight's Card</h3>
+            <p class="text-xs text-slate-400 max-w-xs mx-auto">
+              Tap <strong>+ Add Bout</strong> or <strong>Paste Sheet</strong> to load tonight's matchups!
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.bouts.map((b, idx) => {
+        const isLive = b.id === state.liveBoutId && !b.skipped;
+        const verdict = evaluateBoutPanel(b, state.judges);
+        const myIdx = state.activeJudgeIdx;
+
+        let myScored = 0;
+        for (let r = 1; r <= b.totalRounds; r++) {
+          if (hasRoundActivity(b.judgeData[r]?.[myIdx])) myScored++;
+        }
+
+        if (b.skipped) {
+          return `
+            <div class="bg-arena-card/50 border border-arena-border/60 rounded-2xl p-3.5 opacity-65 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] font-extrabold uppercase">SKIPPED</span>
+                  <span class="text-xs font-bold text-slate-400 line-through">${escapeHtml(b.boutName)}</span>
+                </div>
+                <p class="text-sm font-semibold text-slate-400 line-through truncate mt-0.5">
+                  ${escapeHtml(b.redFighter)} vs ${escapeHtml(b.blueFighter)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onclick="toggleBoutSkipped('${b.id}')"
+                class="shrink-0 min-h-[40px] px-3 py-1.5 rounded-xl bg-arena-elevated hover:bg-slate-700 border border-arena-border text-xs font-extrabold text-white active:scale-95"
+              >
+                Restore
+              </button>
+            </div>
+          `;
+        }
+
+        const cardBorder = isLive
+          ? 'border-emerald-500/80 shadow-lg'
+          : b.isMainEvent
+            ? 'border-champGold/70 gold-glow'
+            : 'border-arena-border';
+
+        // Official Result Badge if already logged
+        let officialPill = '';
+        if (b.officialResult && b.officialResult.winner) {
+          const offName = b.officialResult.winner === 'red'
+            ? b.redFighter
+            : b.officialResult.winner === 'blue'
+              ? b.blueFighter
+              : 'Draw';
+          officialPill = `
+            <span class="px-2 py-0.5 rounded-full bg-champGold/20 border border-champGold/40 text-champGold text-[10px] font-extrabold">
+              🏛️ ${escapeHtml(offName)} (${escapeHtml(b.officialResult.method || '')})
+            </span>
+          `;
+        }
+
+        return `
+          <div class="bg-arena-card border-2 ${cardBorder} rounded-2xl p-3.5 space-y-2.5 transition">
+            <!-- Top Row: Label, Live Badge, Reorder & Edit Controls -->
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span class="text-xs font-extrabold uppercase tracking-wider ${b.isMainEvent ? 'text-champGold' : 'text-slate-300'}">
+                  ${b.isMainEvent ? '⭐ ' : ''}${escapeHtml(b.boutName)}
+                </span>
+                ${isLive ? `
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold uppercase">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                    Live
+                  </span>
+                ` : ''}
+                ${officialPill}
+              </div>
+
+              <!-- Move Up / Down / Edit / Delete -->
+              <div class="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onclick="moveBoutOrder('${b.id}', -1)"
+                  ${idx === 0 ? 'disabled' : ''}
+                  class="w-8 h-8 rounded-lg bg-arena-bg border border-arena-border text-slate-300 disabled:opacity-30 text-xs font-extrabold active:scale-95"
+                  title="Move Bout Up"
+                >↑</button>
+                <button
+                  type="button"
+                  onclick="moveBoutOrder('${b.id}', 1)"
+                  ${idx === state.bouts.length - 1 ? 'disabled' : ''}
+                  class="w-8 h-8 rounded-lg bg-arena-bg border border-arena-border text-slate-300 disabled:opacity-30 text-xs font-extrabold active:scale-95"
+                  title="Move Bout Down"
+                >↓</button>
+                <button
+                  type="button"
+                  onclick="openBoutEditor('${b.id}')"
+                  class="h-8 px-2 rounded-lg bg-arena-bg border border-arena-border text-slate-300 hover:text-white text-[10px] font-bold uppercase active:scale-95"
+                >Edit</button>
+                <button
+                  type="button"
+                  onclick="deleteBout('${b.id}')"
+                  class="w-8 h-8 rounded-lg bg-arena-bg border border-arena-border text-rose-400 hover:text-rose-300 text-xs font-extrabold active:scale-95"
+                  title="Delete Bout"
+                >✕</button>
+              </div>
+            </div>
+
+            <!-- Fighter Matchup Info -->
+            <div class="bg-arena-bg border border-arena-border rounded-xl p-3 space-y-1">
+              <div class="font-display text-base sm:text-lg uppercase text-white leading-tight truncate">
+                <span class="text-cornerRed">${escapeHtml(b.redFighter)}</span>
+                <span class="text-slate-500 text-xs mx-1">vs</span>
+                <span class="text-cornerBlue">${escapeHtml(b.blueFighter)}</span>
+              </div>
+              <p class="text-[11px] text-slate-400">
+                ${b.weightClass ? `${escapeHtml(b.weightClass)} • ` : ''}${b.totalRounds} Rds • Your Card: <strong class="text-slate-200">${myScored}/${b.totalRounds}</strong>
+                ${verdict.isComplete ? ` • Family: <strong class="text-champGold">${escapeHtml(verdict.headline)}</strong>` : ''}
+              </p>
+            </div>
+
+            <!-- 4-Action Card Footer: Judge Bout | Set Live | Log Official Result | Skip -->
+            <div class="grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                onclick="openBoutInScoreTab('${b.id}')"
+                class="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-champGold hover:bg-amber-400 text-slate-950 font-extrabold text-[11px] uppercase tracking-tight shadow active:scale-95"
+              >
+                Judge Bout
+              </button>
+              <button
+                type="button"
+                onclick="setBoutLiveInRing('${b.id}')"
+                class="min-h-[40px] px-1.5 py-1.5 rounded-xl border text-[11px] font-extrabold uppercase tracking-tight active:scale-95 ${
+                  isLive
+                    ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                    : 'bg-arena-elevated border-arena-border text-slate-300 hover:text-white'
+                }"
+              >
+                ${isLive ? '🔴 Live' : 'Set Live'}
+              </button>
+              <button
+                type="button"
+                onclick="openBoutInTableTab('${b.id}')"
+                class="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-champGold/40 text-champGold font-extrabold text-[11px] uppercase tracking-tight active:scale-95"
+              >
+                🏛️ Result
+              </button>
+              <button
+                type="button"
+                onclick="toggleBoutSkipped('${b.id}')"
+                class="min-h-[40px] px-1.5 py-1.5 rounded-xl bg-arena-elevated hover:bg-slate-800 border border-arena-border text-slate-400 hover:text-rose-300 font-bold text-[11px] uppercase tracking-tight active:scale-95"
+              >
+                Skip
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderJudgesTableTab() {
+      const b = getSelectedBout();
+      const redName = b.redFighter.trim() || 'Red Corner';
+      const blueName = b.blueFighter.trim() || 'Blue Corner';
+      const verdict = evaluateBoutPanel(b, state.judges);
+
+      document.getElementById('tableBoutLabel').textContent =
+        `${b.boutName || 'Bout'}${b.isMainEvent ? ' ⭐ MAIN EVENT' : ''}`;
+      document.getElementById('tableMatchupTitle').innerHTML = `
+        <span class="text-cornerRed">${escapeHtml(redName)}</span>
+        <span class="text-slate-500 text-sm mx-1">vs</span>
+        <span class="text-cornerBlue">${escapeHtml(blueName)}</span>
+      `;
+
+      // 1. Family Official Verdict Banner
+      const vCard = document.getElementById('verdictBannerCard');
+      let borderCls = 'border-arena-border';
+      if (verdict.isComplete) {
+        if (verdict.winnerSide === 'red') borderCls = 'border-cornerRed red-glow';
+        else if (verdict.winnerSide === 'blue') borderCls = 'border-cornerBlue blue-glow';
+        else borderCls = 'border-champGold gold-glow';
+      }
+      vCard.className = `rounded-2xl border-2 bg-arena-card p-4 space-y-3 shadow-xl ${borderCls}`;
+
+      const judgeCardsHtml = verdict.judgeTotals.map(j => {
+        const c = j.winner === 'red' ? 'text-cornerRed' : j.winner === 'blue' ? 'text-cornerBlue' : 'text-slate-200';
+        const evalRes = evaluateJudgeVsOfficial(b, j.jIdx, verdict);
+        let hitBadge = '';
+        if (evalRes && evalRes.hasCard) {
+          hitBadge = evalRes.winnerHit
+            ? `<span class="mt-1 inline-block px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold">✅ Hit${evalRes.exactHit ? ' + Exact' : ''}</span>`
+            : `<span class="mt-1 inline-block px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-extrabold">❌ Miss</span>`;
+        }
+
+        return `
+          <div class="bg-arena-bg border border-arena-border rounded-xl p-2.5 text-center">
+            <p class="text-[11px] font-bold text-slate-400 truncate">${escapeHtml(j.name)}</p>
+            <p class="font-display text-xl font-bold ${c} mt-0.5">${j.red} - ${j.blue}</p>
+            <p class="text-[10px] text-slate-500">${j.roundsScored}/${b.totalRounds} rds</p>
+            ${hitBadge}
+          </div>
+        `;
+      }).join('');
+
+      vCard.innerHTML = `
+        <div>
+          <p class="text-[11px] font-extrabold uppercase tracking-widest ${verdict.isComplete ? 'text-champGold' : 'text-slate-400'}">
+            ${verdict.isComplete ? '🏆 ' : ''}${escapeHtml(verdict.subtext)}
+          </p>
+          <h2 class="font-display text-2xl uppercase text-white mt-0.5 leading-tight">
+            ${escapeHtml(verdict.headline)}
+          </h2>
+        </div>
+        ${verdict.outlierNote ? `<p class="text-xs font-semibold text-amber-200 bg-champGold/15 border border-champGold/30 rounded-xl px-3 py-2">${escapeHtml(verdict.outlierNote)}</p>` : ''}
+        <div class="grid grid-cols-3 gap-2">
+          ${judgeCardsHtml}
+        </div>
+      `;
+
+      // 2. Official Ring Result (Actual Outcome) Logger Card
+      const off = b.officialResult || { winner: null, method: null, reaction: null, note: '' };
+      const clearBtn = document.getElementById('clearOfficialResultBtn');
+      if (off.winner || off.method || off.reaction || off.note) {
+        clearBtn.classList.remove('hidden');
+      } else {
+        clearBtn.classList.add('hidden');
+      }
+
+      const winnerOpts = [
+        { val: 'red', label: `🔴 ${redName} Wins`, activeCls: 'bg-cornerRed border-rose-300 text-white shadow-md' },
+        { val: 'blue', label: `🔵 ${blueName} Wins`, activeCls: 'bg-cornerBlue border-blue-300 text-white shadow-md' },
+        { val: 'draw', label: '🤝 Draw / NC', activeCls: 'bg-champGold border-amber-300 text-slate-950 shadow-md' }
+      ];
+
+      document.getElementById('officialWinnerPills').innerHTML = winnerOpts.map(opt => {
+        const isSel = off.winner === opt.val;
+        return `
+          <button
+            type="button"
+            onclick="setOfficialResultField('winner', '${opt.val}')"
+            class="min-h-[46px] px-2 py-2 rounded-xl border text-xs font-extrabold truncate transition active:scale-95 ${
+              isSel ? opt.activeCls : 'bg-arena-bg border-arena-border text-slate-300 hover:text-white'
+            }"
+          >${escapeHtml(opt.label)}</button>
+        `;
+      }).join('');
+
+      document.getElementById('officialMethodPills').innerHTML = OFFICIAL_METHODS.map(m => {
+        const isSel = off.method === m.code;
+        return `
+          <button
+            type="button"
+            onclick="setOfficialResultField('method', '${m.code}')"
+            class="min-h-[40px] px-1.5 py-1.5 rounded-xl border text-xs font-extrabold transition active:scale-95 ${
+              isSel
+                ? 'bg-champGold border-amber-300 text-slate-950 shadow'
+                : 'bg-arena-bg border-arena-border text-slate-300 hover:text-white'
+            }"
+            title="${escapeHtml(m.full)}"
+          >${escapeHtml(m.label)}</button>
+        `;
+      }).join('');
+
+      document.getElementById('officialReactionPills').innerHTML = REACTION_TAGS.map(tag => {
+        const isSel = off.reaction === tag;
+        return `
+          <button
+            type="button"
+            onclick="setOfficialResultField('reaction', '${escapeHtml(tag)}')"
+            class="min-h-[38px] px-2 py-1.5 rounded-xl border text-[11px] font-bold transition active:scale-95 ${
+              isSel
+                ? 'bg-arena-elevated border-champGold text-champGold shadow'
+                : 'bg-arena-bg border-arena-border text-slate-400 hover:text-white'
+            }"
+          >${escapeHtml(tag)}</button>
+        `;
+      }).join('');
+
+      const noteInput = document.getElementById('officialNoteInput');
+      if (document.activeElement !== noteInput) {
+        noteInput.value = off.note || '';
+      }
+
+      // Instant Comparison Verdict Box
+      const compBox = document.getElementById('officialComparisonBox');
+      if (off.winner) {
+        compBox.classList.remove('hidden');
+        const officialWinnerName = off.winner === 'red'
+          ? redName
+          : off.winner === 'blue'
+            ? blueName
+            : 'Draw / NC';
+        const methodDisplay = off.method ? ` (${off.method})` : '';
+
+        const hasFamilyCard = verdict.isComplete || verdict.judgeTotals.some(j => j.roundsScored > 0);
+        const familyAgreed = hasFamilyCard && verdict.winnerSide === off.winner;
+
+        const bannerStyle = !hasFamilyCard
+          ? 'bg-arena-bg border-champGold/50 text-white'
+          : familyAgreed
+            ? 'bg-emerald-950/80 border-emerald-500 text-emerald-100 emerald-glow'
+            : 'bg-rose-950/80 border-rose-500 text-rose-100 red-glow';
+
+        const statusHeadline = !hasFamilyCard
+          ? `🏛️ OFFICIAL RESULT LOGGED: ${officialWinnerName}${methodDisplay}`
+          : familyAgreed
+            ? '✅ FAMILY AGREED WITH RINGSIDE'
+            : '🚨 SPLIT FROM RINGSIDE';
+
+        const individualBadges = state.judges.map((jName, idx) => {
+          const res = evaluateJudgeVsOfficial(b, idx, verdict);
+          if (!res || !res.hasCard) {
+            return `<span class="px-2.5 py-1 rounded-lg bg-arena-bg/80 border border-arena-border text-[11px] text-slate-400">${escapeHtml(jName)}: No card</span>`;
+          }
+          return res.winnerHit
+            ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 text-[11px] font-extrabold">✅ ${escapeHtml(jName)} Hit${res.exactHit ? ' (Exact!)' : ''}</span>`
+            : `<span class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-200 text-[11px] font-extrabold">❌ ${escapeHtml(jName)} Miss</span>`;
+        }).join('');
+
+        compBox.innerHTML = `
+          <div class="rounded-2xl border-2 p-3.5 space-y-2.5 ${bannerStyle}">
+            <div>
+              <p class="font-display text-lg uppercase tracking-wide leading-tight">${escapeHtml(statusHeadline)}</p>
+              <p class="text-xs opacity-90 mt-0.5">
+                Official Announcer: <strong>${escapeHtml(officialWinnerName)}${escapeHtml(methodDisplay)}</strong>
+                ${hasFamilyCard ? ` • Family Panel: <strong>${escapeHtml(verdict.headline)}</strong>` : ''}
+              </p>
+              ${off.reaction || off.note ? `<p class="text-[11px] opacity-85 mt-1">${off.reaction ? `<strong>${escapeHtml(off.reaction)}</strong>` : ''}${off.reaction && off.note ? ' — ' : ''}${off.note ? escapeHtml(off.note) : ''}</p>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${individualBadges}
+            </div>
+          </div>
+        `;
+      } else {
+        compBox.classList.add('hidden');
+      }
+
+      // 3. Round-by-Round Breakdown Table
+      state.judges.forEach((n, idx) => {
+        document.getElementById(`thJudge${idx}`).textContent = n;
+      });
+
+      let rowsHtml = '';
+      let sumRedBlows = 0;
+      let sumBlueBlows = 0;
+
+      for (let r = 1; r <= b.totalRounds; r++) {
+        let rBlows = 0;
+        let bBlows = 0;
+        let samples = 0;
+
+        const cells = [0, 1, 2].map(jIdx => {
+          const d = b.judgeData[r]?.[jIdx];
+          if (!hasRoundActivity(d)) {
+            return `<td class="py-3 px-2 text-center text-slate-600 font-bold">—</td>`;
+          }
+          rBlows += d.redBlows || 0;
+          bBlows += d.blueBlows || 0;
+          samples++;
+
+          const calc = calculateRoundAutoScore(d, redName, blueName);
+          const cls = calc.redScore > calc.blueScore
+            ? 'text-rose-400 font-extrabold'
+            : calc.blueScore > calc.redScore
+              ? 'text-blue-400 font-extrabold'
+              : 'text-slate-200 font-extrabold';
+          return `<td class="py-3 px-2 text-center ${cls}">${calc.redScore}-${calc.blueScore}</td>`;
+        }).join('');
+
+        const avgR = samples ? Math.round(rBlows / samples) : 0;
+        const avgB = samples ? Math.round(bBlows / samples) : 0;
+        sumRedBlows += avgR;
+        sumBlueBlows += avgB;
+
+        rowsHtml += `
+          <tr>
+            <td class="py-3 pr-2 font-extrabold text-slate-400">R${r}</td>
+            ${cells}
+            <td class="py-3 pl-2 text-right text-xs font-bold text-slate-300">
+              ${samples ? `<span class="text-rose-400">${avgR}</span>–<span class="text-blue-400">${avgB}</span> blows` : '<span class="text-slate-600">—</span>'}
+            </td>
+          </tr>
+        `;
+      }
+      document.getElementById('scorecardTableBody').innerHTML = rowsHtml;
+
+      const totalCells = verdict.judgeTotals.map(j => {
+        const cls = j.winner === 'red' ? 'text-cornerRed' : j.winner === 'blue' ? 'text-cornerBlue' : 'text-white';
+        return `<td class="py-3 px-2 text-center font-display text-base ${cls}">${j.red}-${j.blue}</td>`;
+      }).join('');
+
+      document.getElementById('scorecardTableFoot').innerHTML = `
+        <tr>
+          <td class="py-3 pr-2 text-xs uppercase text-champGold">Total</td>
+          ${totalCells}
+          <td class="py-3 pl-2 text-right text-xs font-extrabold text-slate-200">${sumRedBlows}–${sumBlueBlows} blows</td>
+        </tr>
+      `;
+    }
+
+    function renderRecapTab() {
+      const judgeStats = state.judges.map((name, jIdx) => ({
+        name,
+        jIdx,
+        winnerHits: 0,
+        exactHits: 0,
+        eligibleBouts: 0,
+        splitWins: 0
+      }));
+
+      let totalBlowsLogged = 0;
+      let totalKdsLogged = 0;
+      let totalTripsIgnored = 0;
+
+      const summaryCards = [];
+
+      state.bouts.forEach(b => {
+        if (b.skipped) return;
+        const verdict = evaluateBoutPanel(b, state.judges);
+        const off = b.officialResult;
+
+        // Accumulate action tallies
+        for (let r = 1; r <= b.totalRounds; r++) {
+          for (let jIdx = 0; jIdx < 3; jIdx++) {
+            const d = b.judgeData[r]?.[jIdx];
+            if (d) {
+              totalBlowsLogged += (d.redBlows || 0) + (d.blueBlows || 0);
+              totalKdsLogged += (d.redKds || 0) + (d.blueKds || 0);
+              totalTripsIgnored += (d.redTripsIgnored || 0) + (d.blueTripsIgnored || 0);
+            }
+          }
+        }
+
+        if (off && off.winner) {
+          state.judges.forEach((_, jIdx) => {
+            const res = evaluateJudgeVsOfficial(b, jIdx, verdict);
+            if (res && res.hasCard) {
+              judgeStats[jIdx].eligibleBouts++;
+              if (res.winnerHit) {
+                judgeStats[jIdx].winnerHits++;
+                if (off.method === 'SD') judgeStats[jIdx].splitWins++;
+              }
+              if (res.exactHit) {
+                judgeStats[jIdx].exactHits++;
+              }
+            }
+          });
+        }
+
+        const hasAnyActivity = verdict.isStoppage
+          || verdict.judgeTotals.some(j => j.roundsScored > 0)
+          || (off && off.winner);
+
+        if (hasAnyActivity) {
+          summaryCards.push({ bout: b, verdict });
+        }
+      });
+
+      const maxHits = Math.max(...judgeStats.map(s => s.winnerHits));
+
+      document.getElementById('leaderboardContainer').innerHTML = judgeStats.map(s => {
+        const pct = s.eligibleBouts > 0 ? Math.round((s.winnerHits / s.eligibleBouts) * 100) : 0;
+        const isLeader = maxHits > 0 && s.winnerHits === maxHits;
+
+        let titleBadge = 'Ringside Judge';
+        if (s.eligibleBouts > 0 && pct >= 80) titleBadge = 'Eagle-Eyed Judge';
+        else if (s.splitWins > 0) titleBadge = 'Split-Decision Specialist';
+        else if (s.exactHits > 0) titleBadge = 'Sharp Ringside Eye';
+        else if (s.eligibleBouts > 0) titleBadge = "People's Champ";
+
+        return `
+          <div class="rounded-2xl p-3.5 border space-y-2 ${
+            isLeader
+              ? 'bg-champGold/15 border-champGold gold-glow'
+              : 'bg-arena-bg border-arena-border'
+          }">
+            <div class="flex items-center justify-between gap-1">
+              <p class="text-sm font-extrabold text-white truncate">
+                ${isLeader ? '👑 ' : ''}${escapeHtml(s.name)}
+              </p>
+              <span class="px-2 py-0.5 rounded-full bg-arena-elevated border border-arena-border text-[10px] font-bold text-champGold shrink-0">
+                ${pct}%
+              </span>
+            </div>
+
+            <div class="flex items-baseline justify-between">
+              <div>
+                <p class="font-display text-2xl font-bold text-white leading-none">
+                  ${s.winnerHits}<span class="text-sm text-slate-500">/${s.eligibleBouts}</span>
+                </p>
+                <p class="text-[10px] text-slate-400 uppercase font-semibold mt-0.5">Winner Accuracy</p>
+              </div>
+              <div class="text-right">
+                <p class="font-display text-lg font-bold text-emerald-400 leading-none">${s.exactHits}</p>
+                <p class="text-[10px] text-slate-400 uppercase font-semibold mt-0.5">Exact Method</p>
+              </div>
+            </div>
+
+            <!-- Accuracy Progress Bar -->
+            <div class="w-full h-1.5 rounded-full bg-arena-elevated overflow-hidden">
+              <div class="h-full bg-champGold rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300/90 text-center pt-0.5">
+              🏅 ${titleBadge}
+            </p>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('nightTotalsBar').innerHTML = `
+        <div>
+          <p class="font-display text-lg font-bold text-white">${totalBlowsLogged}</p>
+          <p class="text-[10px] text-slate-400 uppercase">Quality Blows</p>
+        </div>
+        <div class="h-6 w-px bg-arena-border"></div>
+        <div>
+          <p class="font-display text-lg font-bold text-champGold">${totalKdsLogged}</p>
+          <p class="text-[10px] text-slate-400 uppercase">Legit KDs / St. 8</p>
+        </div>
+        <div class="h-6 w-px bg-arena-border"></div>
+        <div>
+          <p class="font-display text-lg font-bold text-slate-300">${totalTripsIgnored}</p>
+          <p class="text-[10px] text-slate-400 uppercase">Trips Ignored</p>
+        </div>
+      `;
+
+      const listContainer = document.getElementById('recapSummaryTableContainer');
+      if (summaryCards.length === 0) {
+        listContainer.innerHTML = `
+          <div class="bg-arena-bg border border-arena-border rounded-2xl p-6 text-center space-y-2">
+            <div class="text-3xl">🥊</div>
+            <h4 class="font-bold text-white text-sm">No Bouts Scored or Logged Yet</h4>
+            <p class="text-xs text-slate-400 max-w-xs mx-auto">
+              Score rounds in the <strong>Score</strong> tab and log the ring announcer's verdict in <strong>Judges' Table</strong> to build tonight's leaderboard!
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      listContainer.innerHTML = summaryCards.map(({ bout: item, verdict: v }) => {
+        const off = item.officialResult;
+        const hasFamilyCard = v.isComplete || v.judgeTotals.some(j => j.roundsScored > 0);
+
+        let officialSummaryHtml = `<span class="text-xs text-slate-500">Official Result: Not logged yet</span>`;
+        if (off && off.winner) {
+          const offName = off.winner === 'red'
+            ? item.redFighter
+            : off.winner === 'blue'
+              ? item.blueFighter
+              : 'Draw / NC';
+          const agreed = hasFamilyCard && v.winnerSide === off.winner;
+          officialSummaryHtml = `
+            <span class="inline-block px-2.5 py-1 rounded-full border text-[11px] font-extrabold ${
+              !hasFamilyCard
+                ? 'bg-champGold/15 border-champGold/40 text-champGold'
+                : agreed
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                  : 'bg-rose-500/20 border-rose-500/40 text-rose-300'
+            }">
+              🏛️ Official: ${escapeHtml(offName)}${off.method ? ` (${escapeHtml(off.method)})` : ''} ${hasFamilyCard ? (agreed ? '✅' : '🚨') : ''}
+            </span>
+          `;
+        }
+
+        const judgeBadges = state.judges.map((jName, idx) => {
+          const jt = v.judgeTotals[idx];
+          const res = evaluateJudgeVsOfficial(item, idx, v);
+          const scoreStr = jt.roundsScored > 0 ? `${jt.red}-${jt.blue}` : '—';
+          const icon = res && res.hasCard ? (res.winnerHit ? ' ✅' : ' ❌') : '';
+          return `
+            <div class="bg-arena-bg border border-arena-border rounded-lg px-2 py-1.5 text-center">
+              <p class="text-[10px] text-slate-400 truncate">${escapeHtml(jName)}${icon}</p>
+              <p class="text-xs font-extrabold text-white">${scoreStr}</p>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-arena-bg border ${item.isMainEvent ? 'border-champGold/60' : 'border-arena-border'} rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-[10px] font-extrabold uppercase tracking-wider text-champGold">
+                  ${item.isMainEvent ? '⭐ MAIN EVENT • ' : ''}${escapeHtml(item.boutName)}
+                </p>
+                <h4 class="font-display text-base sm:text-lg uppercase text-white leading-tight mt-0.5">
+                  <span class="text-cornerRed">${escapeHtml(item.redFighter)}</span>
+                  <span class="text-slate-500 text-xs mx-1">vs</span>
+                  <span class="text-cornerBlue">${escapeHtml(item.blueFighter)}</span>
+                </h4>
+              </div>
+              <button
+                type="button"
+                onclick="openBoutInTableTab('${item.id}')"
+                class="min-h-[34px] px-2.5 py-1 rounded-lg bg-arena-elevated border border-arena-border text-[11px] font-bold text-slate-300 hover:text-white shrink-0"
+              >
+                Details
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              ${hasFamilyCard ? `<span class="inline-block px-2.5 py-1 rounded-full bg-arena-elevated border border-arena-border text-[11px] font-bold text-slate-200">👪 Family: ${escapeHtml(v.headline)}</span>` : ''}
+              ${officialSummaryHtml}
+            </div>
+
+            ${off && (off.reaction || off.note) ? `<p class="text-[11px] text-slate-400">${off.reaction ? `<strong class="text-slate-200">${escapeHtml(off.reaction)}</strong>` : ''}${off.reaction && off.note ? ' — ' : ''}${off.note ? escapeHtml(off.note) : ''}</p>` : ''}
+
+            <div class="grid grid-cols-3 gap-2">
+              ${judgeBadges}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderNavigationAndHeader();
+      renderTimer();
+      renderScoreTab();
+      renderBoutSheetTab();
+      renderJudgesTableTab();
+      renderRecapTab();
+    }
+
+    // ==================== MUTATION HANDLERS ====================
+
+    function selectActiveJudge(idx) {
+      state.activeJudgeIdx = idx;
+      saveState();
+      renderAll();
+    }
+
+    function selectBoutId(boutId) {
+      state.selectedBoutId = boutId;
+      saveState();
+      renderAll();
+    }
+
+    function openBoutInScoreTab(boutId) {
+      state.selectedBoutId = boutId;
+      state.activeTab = 'score';
+      saveState();
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openBoutInTableTab(boutId) {
+      state.selectedBoutId = boutId;
+      state.activeTab = 'table';
+      saveState();
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setBoutLiveInRing(boutId) {
+      state.liveBoutId = boutId;
+      const b = state.bouts.find(item => item.id === boutId);
+      saveState();
+      renderAll();
+      if (b) showToast(`🔴 ${b.boutName} is now LIVE IN RING!`);
+    }
+
+    function moveBoutOrder(boutId, direction) {
+      const idx = state.bouts.findIndex(b => b.id === boutId);
+      const targetIdx = idx + direction;
+      if (idx === -1 || targetIdx < 0 || targetIdx >= state.bouts.length) return;
+      const [moved] = state.bouts.splice(idx, 1);
+      state.bouts.splice(targetIdx, 0, moved);
+      saveState();
+      renderAll();
+    }
+
+    function deleteBout(boutId) {
+      const b = state.bouts.find(item => item.id === boutId);
+      if (!b) return;
+      openConfirm(
+        `Delete ${b.boutName}?`,
+        `Remove "${b.redFighter} vs ${b.blueFighter}" from tonight's bout sheet?`,
+        () => {
+          state.bouts = state.bouts.filter(item => item.id !== boutId);
+          if (state.bouts.length === 0) {
+            state.bouts.push(createBoutObject({ boutName: 'Bout 1' }));
+          }
+          if (state.selectedBoutId === boutId) state.selectedBoutId = state.bouts[0].id;
+          if (state.liveBoutId === boutId) state.liveBoutId = state.bouts[0].id;
+          saveState();
+          renderAll();
+          showToast('Bout removed');
+        }
+      );
+    }
+
+    function toggleBoutSkipped(boutId) {
+      const idx = state.bouts.findIndex(b => b.id === boutId);
+      if (idx === -1) return;
+      const b = state.bouts[idx];
+      b.skipped = !b.skipped;
+
+      if (b.skipped) {
+        const nextActive = state.bouts.slice(idx + 1).find(item => !item.skipped)
+          || state.bouts.find(item => !item.skipped);
+        if (nextActive) {
+          state.selectedBoutId = nextActive.id;
+          if (state.liveBoutId === boutId) state.liveBoutId = nextActive.id;
+        }
+        showToast(`Skipped ${b.boutName}`);
+      } else {
+        state.selectedBoutId = b.id;
+        showToast(`Restored ${b.boutName}`);
+      }
+      saveState();
+      renderAll();
+    }
+
+    function selectRound(r) {
+      const b = getSelectedBout();
+      b.activeRound = r;
+      saveState();
+      renderScoreTab();
+    }
+
+    function adjustBlow(corner, delta) {
+      const b = getSelectedBout();
+      const data = getRoundJudgeData(b, b.activeRound, state.activeJudgeIdx);
+      if (corner === 'red') data.redBlows = Math.max(0, data.redBlows + delta);
+      else data.blueBlows = Math.max(0, data.blueBlows + delta);
+      if (delta > 0) triggerHaptic(16);
+      saveState();
+      renderScoreTab();
+    }
+
+    function adjustLegitKd(corner, delta) {
+      const b = getSelectedBout();
+      const data = getRoundJudgeData(b, b.activeRound, state.activeJudgeIdx);
+      if (corner === 'red') data.redKds = Math.max(0, data.redKds + delta);
+      else data.blueKds = Math.max(0, data.blueKds + delta);
+      if (delta > 0) triggerHaptic(28);
+      saveState();
+      renderScoreTab();
+    }
+
+    function adjustTripIgnored(corner, delta) {
+      const b = getSelectedBout();
+      const data = getRoundJudgeData(b, b.activeRound, state.activeJudgeIdx);
+      if (corner === 'red') data.redTripsIgnored = Math.max(0, data.redTripsIgnored + delta);
+      else data.blueTripsIgnored = Math.max(0, data.blueTripsIgnored + delta);
+      if (delta > 0) {
+        triggerHaptic(14);
+        showToast('Logged ref trip/slip (0 points awarded)');
+      }
+      saveState();
+      renderScoreTab();
+    }
+
+    function adjustFoul(corner, delta) {
+      const b = getSelectedBout();
+      const data = getRoundJudgeData(b, b.activeRound, state.activeJudgeIdx);
+      if (corner === 'red') {
+        data.redFoul = delta === 0 ? 0 : Math.max(0, Math.min(2, data.redFoul + delta));
+      } else {
+        data.blueFoul = delta === 0 ? 0 : Math.max(0, Math.min(2, data.blueFoul + delta));
+      }
+      saveState();
+      renderScoreTab();
+    }
+
+    function setTieBreaker(criterion, val) {
+      const b = getSelectedBout();
+      const data = getRoundJudgeData(b, b.activeRound, state.activeJudgeIdx);
+      data[criterion] = data[criterion] === val ? null : val;
+      saveState();
+      renderScoreTab();
+    }
+
+    function setOfficialResultField(field, value) {
+      const b = getSelectedBout();
+      if (!b.officialResult) {
+        b.officialResult = { winner: null, method: null, reaction: null, note: '' };
+      }
+      if (field === 'winner') {
+        b.officialResult.winner = b.officialResult.winner === value ? null : value;
+        if (b.officialResult.winner === 'draw' && !b.officialResult.method) {
+          b.officialResult.method = 'Draw';
+        }
+      } else if (field === 'method') {
+        b.officialResult.method = b.officialResult.method === value ? null : value;
+        if (b.officialResult.method === 'Draw' && !b.officialResult.winner) {
+          b.officialResult.winner = 'draw';
+        }
+      } else if (field === 'reaction') {
+        b.officialResult.reaction = b.officialResult.reaction === value ? null : value;
+      }
+      saveState();
+      renderAll();
+    }
+
+    function finishBoutAndAdvance() {
+      const current = getSelectedBout();
+      current.completed = true;
+      const curIdx = state.bouts.findIndex(b => b.id === current.id);
+      const nextActive = state.bouts.slice(curIdx + 1).find(b => !b.skipped)
+        || state.bouts.find(b => !b.skipped && !b.completed && b.id !== current.id);
+
+      if (nextActive) {
+        state.selectedBoutId = nextActive.id;
+        state.liveBoutId = nextActive.id;
+        state.activeTab = 'score';
+        saveState();
+        renderAll();
+        showToast(`Up Next: ${nextActive.boutName} (${nextActive.redFighter} vs ${nextActive.blueFighter})`);
+      } else {
+        state.activeTab = 'recap';
+        saveState();
+        renderAll();
+        showToast('All bouts finished! View Tonight\'s Recap & Accuracy.');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function shareNightRecapText() {
+      const lines = [
+        `🥊 RINGSIDE SCORECARD — FIGHT NIGHT RECAP`,
+        `Judges: ${state.judges.join(', ')}`,
+        ``
+      ];
+
+      state.bouts.forEach(b => {
+        if (b.skipped) return;
+        const v = evaluateBoutPanel(b, state.judges);
+        const off = b.officialResult;
+        const hasFamilyCard = v.isComplete || v.judgeTotals.some(j => j.roundsScored > 0);
+        if (!hasFamilyCard && (!off || !off.winner)) return;
+
+        lines.push(`${b.isMainEvent ? '⭐ ' : ''}${b.boutName}: ${b.redFighter} (Red) vs ${b.blueFighter} (Blue)`);
+        if (hasFamilyCard) {
+          const cards = v.judgeTotals.map(j => `${j.name} ${j.red}-${j.blue}`).join(' | ');
+          lines.push(`  • Family Verdict: ${v.headline} (${cards})`);
+        }
+        if (off && off.winner) {
+          const offName = off.winner === 'red' ? b.redFighter : off.winner === 'blue' ? b.blueFighter : 'Draw';
+          lines.push(`  • Official Ring Result: ${offName}${off.method ? ` (${off.method})` : ''}${off.reaction ? ` — ${off.reaction}` : ''}`);
+        }
+        lines.push(``);
+      });
+
+      const summary = lines.join('\n').trim();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Ringside Scorecard — Fight Night Recap', text: summary });
+          return;
+        } catch (e) {}
+      }
+      copyTextToClipboard(summary, 'Copied Fight Night Recap! Paste into iMessage or Notes.');
+    }
+
+    // ==================== MODALS & EVENT BINDINGS ====================
+
+    function openBoutEditor(boutId = null) {
+      editingBoutId = boutId;
+      if (boutId) {
+        const b = state.bouts.find(item => item.id === boutId);
+        if (!b) return;
+        document.getElementById('boutEditorModalTitle').textContent = `Edit ${b.boutName}`;
+        document.getElementById('editBoutNameInput').value = b.boutName;
+        document.getElementById('editBoutWeightInput').value = b.weightClass || '';
+        document.getElementById('editBoutRedInput').value = b.redFighter;
+        document.getElementById('editBoutBlueInput').value = b.blueFighter;
+        document.getElementById('editBoutRoundsSelect').value = String(b.totalRounds || 3);
+        document.getElementById('editBoutMainEventCheck').checked = Boolean(b.isMainEvent);
+      } else {
+        const nextNum = state.bouts.length + 1;
+        document.getElementById('boutEditorModalTitle').textContent = 'Add Bout to Card';
+        document.getElementById('editBoutNameInput').value = `Bout ${nextNum}`;
+        document.getElementById('editBoutWeightInput').value = '';
+        document.getElementById('editBoutRedInput').value = '';
+        document.getElementById('editBoutBlueInput').value = '';
+        document.getElementById('editBoutRoundsSelect').value = '3';
+        document.getElementById('editBoutMainEventCheck').checked = false;
+      }
+      const modal = document.getElementById('boutEditorModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function openConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      pendingConfirmAction = onConfirm;
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAllModals() {
+      ['boutEditorModal', 'bulkPasteModal', 'syncModal', 'judgesModal', 'stoppageModal', 'rulesModal', 'confirmModal'].forEach(id => {
+        const el = document.getElementById(id);
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      });
+      pendingConfirmAction = null;
+    }
+
+    function updateStoppageModalStyles() {
+      const redBtn = document.getElementById('stopWinnerRed');
+      const blueBtn = document.getElementById('stopWinnerBlue');
+      redBtn.className = stoppageDraft.winner === 'red'
+        ? 'min-h-[46px] py-2.5 px-3 rounded-xl border-2 border-cornerRed bg-cornerRed/25 text-white font-bold text-sm truncate transition'
+        : 'min-h-[46px] py-2.5 px-3 rounded-xl border-2 border-arena-border bg-arena-bg text-slate-400 font-bold text-sm truncate transition';
+
+      blueBtn.className = stoppageDraft.winner === 'blue'
+        ? 'min-h-[46px] py-2.5 px-3 rounded-xl border-2 border-cornerBlue bg-cornerBlue/25 text-white font-bold text-sm truncate transition'
+        : 'min-h-[46px] py-2.5 px-3 rounded-xl border-2 border-arena-border bg-arena-bg text-slate-400 font-bold text-sm truncate transition';
+
+      ['KO', 'TKO', 'RSC', 'DQ'].forEach(m => {
+        const btn = document.getElementById(`stopMethod${m}`);
+        btn.className = stoppageDraft.method === m
+          ? 'min-h-[42px] py-2 rounded-xl border border-champGold bg-champGold/20 text-champGold font-extrabold text-xs transition'
+          : 'min-h-[42px] py-2 rounded-xl border border-arena-border bg-arena-bg text-slate-300 font-bold text-xs transition';
+      });
+    }
+
+    function updateBulkPastePreview() {
+      const parsed = parseBulkBoutLines(document.getElementById('bulkPasteTextarea').value);
+      const box = document.getElementById('bulkPreviewBox');
+      if (parsed.length === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      document.getElementById('bulkPreviewCount').textContent = `${parsed.length} Bout${parsed.length === 1 ? '' : 's'} Ready to Import`;
+      document.getElementById('bulkPreviewList').innerHTML = parsed.map(b => `
+        <div class="truncate">
+          <strong class="text-champGold">${b.isMainEvent ? '⭐ ' : ''}${escapeHtml(b.boutName)}:</strong>
+          ${escapeHtml(b.redFighter)} vs ${escapeHtml(b.blueFighter)}
+          ${b.weightClass ? `<span class="text-slate-400">(${escapeHtml(b.weightClass)})</span>` : ''}
+        </div>
+      `).join('');
+    }
+
+    function setupEvents() {
+      // Bottom 4-Tab Navigation
+      document.querySelectorAll('.bottom-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          saveState();
+          renderAll();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+
+      document.getElementById('jumpToLiveBoutBtn').addEventListener('click', () => {
+        if (state.liveBoutId) openBoutInScoreTab(state.liveBoutId);
+      });
+
+      // Score Tab Controls
+      document.getElementById('boutQuickSelect').addEventListener('change', e => {
+        selectBoutId(e.target.value);
+      });
+
+      document.getElementById('boothSetLiveBtn').addEventListener('click', () => {
+        setBoutLiveInRing(getSelectedBout().id);
+      });
+
+      document.getElementById('redBlowPlusBtn').addEventListener('click', () => adjustBlow('red', 1));
+      document.getElementById('redBlowMinusBtn').addEventListener('click', () => adjustBlow('red', -1));
+      document.getElementById('blueBlowPlusBtn').addEventListener('click', () => adjustBlow('blue', 1));
+      document.getElementById('blueBlowMinusBtn').addEventListener('click', () => adjustBlow('blue', -1));
+
+      document.getElementById('redKdPlusBtn').addEventListener('click', () => adjustLegitKd('red', 1));
+      document.getElementById('redKdMinusBtn').addEventListener('click', () => adjustLegitKd('red', -1));
+      document.getElementById('blueKdPlusBtn').addEventListener('click', () => adjustLegitKd('blue', 1));
+      document.getElementById('blueKdMinusBtn').addEventListener('click', () => adjustLegitKd('blue', -1));
+
+      document.getElementById('redTripPlusBtn').addEventListener('click', () => adjustTripIgnored('red', 1));
+      document.getElementById('redTripMinusBtn').addEventListener('click', () => adjustTripIgnored('red', -1));
+      document.getElementById('blueTripPlusBtn').addEventListener('click', () => adjustTripIgnored('blue', 1));
+      document.getElementById('blueTripMinusBtn').addEventListener('click', () => adjustTripIgnored('blue', -1));
+
+      document.getElementById('redFoulMinusBtn').addEventListener('click', () => adjustFoul('red', 1));
+      document.getElementById('redFoulResetBtn').addEventListener('click', () => adjustFoul('red', 0));
+      document.getElementById('blueFoulMinusBtn').addEventListener('click', () => adjustFoul('blue', 1));
+      document.getElementById('blueFoulResetBtn').addEventListener('click', () => adjustFoul('blue', 0));
+
+      document.getElementById('resetRoundTapsBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        b.judgeData[b.activeRound][state.activeJudgeIdx] = createFreshRoundJudgeData();
+        saveState();
+        renderAll();
+        showToast(`Round ${b.activeRound} tallies reset`);
+      });
+
+      document.getElementById('recordRscStoppageBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        const r = b.activeRound;
+        const jIdx = state.activeJudgeIdx;
+        let redTot = 0;
+        let blueTot = 0;
+        for (let idx = 1; idx <= b.totalRounds; idx++) {
+          const d = b.judgeData[idx]?.[jIdx];
+          if (d) {
+            redTot += d.redKds || 0;
+            blueTot += d.blueKds || 0;
+          }
+        }
+        const cur = getRoundJudgeData(b, r, jIdx);
+        const winner = (cur.redKds >= 3 || redTot >= 4) ? 'red' : 'blue';
+        b.stoppage = { winner, method: 'RSC', round: r };
+        saveState();
+        renderAll();
+        showToast('Amateur RSC Stoppage Logged!');
+      });
+
+      document.getElementById('nextRoundQuickBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        if (b.activeRound < b.totalRounds) {
+          selectRound(b.activeRound + 1);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } else {
+          state.activeTab = 'table';
+          saveState();
+          renderAll();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+
+      // Timer Controls
+      document.getElementById('timerPresetBtn').addEventListener('click', () => {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        state.roundDurationSec = state.roundDurationSec === 120 ? 180 : 120;
+        timerRemaining = state.roundDurationSec;
+        saveState();
+        renderTimer();
+      });
+
+      document.getElementById('timerStartPauseBtn').addEventListener('click', () => {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          renderTimer();
+          return;
+        }
+        if (timerRemaining <= 0) timerRemaining = state.roundDurationSec;
+        playBoxingBell(1);
+        timerInterval = setInterval(() => {
+          timerRemaining--;
+          if (timerRemaining <= 0) {
+            timerRemaining = 0;
+            clearInterval(timerInterval);
+            timerInterval = null;
+            playBoxingBell(2);
+            showToast('🔔 Bell! Round Complete.');
+          }
+          renderTimer();
+        }, 1000);
+        renderTimer();
+      });
+
+      document.getElementById('timerResetBtn').addEventListener('click', () => {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+        timerRemaining = state.roundDurationSec;
+        renderTimer();
+      });
+
+      // Bout Sheet Controls
+      document.getElementById('openAddBoutBtn').addEventListener('click', () => openBoutEditor(null));
+
+      document.getElementById('saveBoutEditorBtn').addEventListener('click', () => {
+        const boutName = document.getElementById('editBoutNameInput').value.trim() || `Bout ${state.bouts.length + 1}`;
+        const weightClass = document.getElementById('editBoutWeightInput').value.trim();
+        const redFighter = document.getElementById('editBoutRedInput').value.trim() || 'Red Corner';
+        const blueFighter = document.getElementById('editBoutBlueInput').value.trim() || 'Blue Corner';
+        const totalRounds = parseInt(document.getElementById('editBoutRoundsSelect').value, 10) || 3;
+        const isMainEvent = document.getElementById('editBoutMainEventCheck').checked;
+
+        if (editingBoutId) {
+          const b = state.bouts.find(item => item.id === editingBoutId);
+          if (b) {
+            b.boutName = boutName;
+            b.weightClass = weightClass;
+            b.redFighter = redFighter;
+            b.blueFighter = blueFighter;
+            b.totalRounds = totalRounds;
+            b.isMainEvent = isMainEvent;
+            if (b.activeRound > totalRounds) b.activeRound = totalRounds;
+          }
+          showToast(`Updated ${boutName}`);
+        } else {
+          const newB = createBoutObject({ boutName, redFighter, blueFighter, weightClass, totalRounds, isMainEvent });
+          state.bouts.push(newB);
+          state.selectedBoutId = newB.id;
+          showToast(`Added ${boutName} to card`);
+        }
+
+        saveState();
+        closeAllModals();
+        renderAll();
+      });
+
+      document.getElementById('openBulkPasteBtn').addEventListener('click', () => {
+        document.getElementById('bulkPasteTextarea').value = '';
+        document.getElementById('bulkPreviewBox').classList.add('hidden');
+        const modal = document.getElementById('bulkPasteModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      document.getElementById('bulkPasteTextarea').addEventListener('input', updateBulkPastePreview);
+
+      document.getElementById('loadSampleCardBtn').addEventListener('click', () => {
+        document.getElementById('bulkPasteTextarea').value = [
+          'Bout 1: Marcus Vance vs Devon Brooks (141 lbs • 3x2)',
+          'Bout 2: Elena Cruz vs Maya Lin (125 lbs • 3x2)',
+          'Bout 3: Tariq Hassan vs Leo Navarro (152 lbs • 3x2)',
+          'Main Event: Korey vs Rematch Opponent (147 lbs • Championship Rematch)'
+        ].join('\n');
+        updateBulkPastePreview();
+      });
+
+      document.getElementById('confirmBulkImportBtn').addEventListener('click', () => {
+        const parsed = parseBulkBoutLines(document.getElementById('bulkPasteTextarea').value);
+        if (parsed.length === 0) {
+          showToast('Paste at least one line with "Fighter A vs Fighter B"');
+          return;
+        }
+        const replace = document.getElementById('replaceExistingBoutsCheck').checked;
+        if (replace) {
+          state.bouts = parsed;
+          state.selectedBoutId = parsed[0].id;
+          state.liveBoutId = parsed[0].id;
+        } else {
+          state.bouts.push(...parsed);
+        }
+        saveState();
+        closeAllModals();
+        renderAll();
+        showToast(`Loaded ${parsed.length} bouts onto tonight's card!`);
+      });
+
+      document.getElementById('shareBoutSheetLinkBtn').addEventListener('click', shareBoutSheetLink);
+      document.getElementById('modalShareLinkBtn').addEventListener('click', shareBoutSheetLink);
+
+      document.getElementById('clearAllBoutsBtn').addEventListener('click', () => {
+        openConfirm(
+          'Reset Default Card?',
+          'Restore the default 4-bout card (including Korey\'s Main Event rematch)?',
+          () => {
+            state.bouts = createDefaultAmateurCard();
+            state.selectedBoutId = state.bouts[0].id;
+            state.liveBoutId = state.bouts[0].id;
+            saveState();
+            renderAll();
+            showToast('Default card restored');
+          }
+        );
+      });
+
+      // Official Ring Result Logger Controls
+      document.getElementById('officialNoteInput').addEventListener('input', e => {
+        const b = getSelectedBout();
+        if (!b.officialResult) {
+          b.officialResult = { winner: null, method: null, reaction: null, note: '' };
+        }
+        b.officialResult.note = e.target.value;
+        saveState();
+      });
+
+      document.getElementById('saveOfficialResultBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        const noteVal = document.getElementById('officialNoteInput').value.trim();
+        if (!b.officialResult) {
+          b.officialResult = { winner: null, method: null, reaction: null, note: noteVal };
+        } else {
+          b.officialResult.note = noteVal;
+        }
+        if (!b.officialResult.winner) {
+          showToast('Tap Red Wins, Blue Wins, or Draw first!');
+          return;
+        }
+        saveState();
+        renderAll();
+        showToast('🏛️ Official Ring Result saved & compared!');
+      });
+
+      document.getElementById('clearOfficialResultBtn').addEventListener('click', () => {
+        getSelectedBout().officialResult = null;
+        saveState();
+        renderAll();
+        showToast('Official Ring Result cleared');
+      });
+
+      document.getElementById('markDoneNextBoutBtn').addEventListener('click', finishBoutAndAdvance);
+
+      document.getElementById('resetBoutBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        openConfirm(
+          `Reset ${b.boutName} Scores?`,
+          'Clears all punch tallies, round scores, and official result for this bout.',
+          () => {
+            b.judgeData = {};
+            b.stoppage = null;
+            b.officialResult = null;
+            b.completed = false;
+            b.activeRound = 1;
+            saveState();
+            renderAll();
+            showToast('Bout scores reset');
+          }
+        );
+      });
+
+      // Night Sync & Offline Score Code Modal
+      const openSyncModal = () => {
+        if (state.nightCode) {
+          document.getElementById('activeNightBox').classList.remove('hidden');
+          document.getElementById('nightCodeDisplay').textContent = state.nightCode;
+        }
+        const modal = document.getElementById('syncModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      };
+
+      document.getElementById('openSyncBtn').addEventListener('click', openSyncModal);
+      document.getElementById('tableSyncBtn').addEventListener('click', openSyncModal);
+
+      document.getElementById('startNightHostBtn').addEventListener('click', hostNightRoom);
+      document.getElementById('joinNightBtn').addEventListener('click', () => {
+        joinNightRoom(document.getElementById('joinNightInput').value);
+      });
+
+      document.getElementById('modalShareBoutCodeBtn').addEventListener('click', () => {
+        const jIdx = state.activeJudgeIdx;
+        const judgeName = state.judges[jIdx];
+        const b = getSelectedBout();
+        const code = generateBoutJudgeCode(jIdx);
+        shareCodeString(
+          code,
+          `${judgeName}'s Card (${b.boutName})`,
+          `Copied ${judgeName}'s Bout Score Code! Paste on Becky's phone.`
+        );
+      });
+
+      document.getElementById('modalShareWholeNightCodeBtn').addEventListener('click', () => {
+        const jIdx = state.activeJudgeIdx;
+        const judgeName = state.judges[jIdx];
+        const code = generateWholeNightJudgeCode(jIdx);
+        shareCodeString(
+          code,
+          `${judgeName}'s Whole-Night Ringside Cards`,
+          `Copied ${judgeName}'s Whole-Night Score Code!`
+        );
+      });
+
+      document.getElementById('importCodeBtn').addEventListener('click', () => {
+        const input = document.getElementById('importCodeInput');
+        if (applyImportedScoreCode(input.value)) {
+          input.value = '';
+          closeAllModals();
+        }
+      });
+
+      // Recap Share Button
+      document.getElementById('shareNightRecapBtn').addEventListener('click', shareNightRecapText);
+
+      // Edit Judges Modal
+      document.getElementById('openJudgesBtn').addEventListener('click', () => {
+        state.judges.forEach((name, i) => {
+          document.getElementById(`judgeNameInput${i}`).value = name;
+        });
+        const modal = document.getElementById('judgesModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      document.getElementById('saveJudgesBtn').addEventListener('click', () => {
+        state.judges = [0, 1, 2].map(i => {
+          const val = document.getElementById(`judgeNameInput${i}`).value.trim();
+          return val || `Judge ${i + 1}`;
+        });
+        saveState();
+        closeAllModals();
+        renderAll();
+        showToast('Judge names updated');
+      });
+
+      // Rules & Cheat Sheet Modal
+      document.getElementById('openRulesBtn').addEventListener('click', () => {
+        const modal = document.getElementById('rulesModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      // Early Stoppage Modal
+      document.getElementById('openStoppageBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        stoppageDraft = {
+          winner: b.stoppage?.winner || 'red',
+          method: b.stoppage?.method || 'RSC',
+          round: b.stoppage?.round || b.activeRound
+        };
+        document.getElementById('stopWinnerRed').textContent = b.redFighter || 'Red Corner';
+        document.getElementById('stopWinnerBlue').textContent = b.blueFighter || 'Blue Corner';
+
+        const select = document.getElementById('stopRoundSelect');
+        select.innerHTML = '';
+        for (let r = 1; r <= b.totalRounds; r++) {
+          const opt = document.createElement('option');
+          opt.value = r;
+          opt.textContent = `Round ${r}`;
+          if (r === stoppageDraft.round) opt.selected = true;
+          select.appendChild(opt);
+        }
+
+        updateStoppageModalStyles();
+        const modal = document.getElementById('stoppageModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      document.getElementById('stopWinnerRed').addEventListener('click', () => {
+        stoppageDraft.winner = 'red';
+        updateStoppageModalStyles();
+      });
+      document.getElementById('stopWinnerBlue').addEventListener('click', () => {
+        stoppageDraft.winner = 'blue';
+        updateStoppageModalStyles();
+      });
+      ['KO', 'TKO', 'RSC', 'DQ'].forEach(m => {
+        document.getElementById(`stopMethod${m}`).addEventListener('click', () => {
+          stoppageDraft.method = m;
+          updateStoppageModalStyles();
+        });
+      });
+
+      document.getElementById('confirmStoppageBtn').addEventListener('click', () => {
+        const b = getSelectedBout();
+        stoppageDraft.round = parseInt(document.getElementById('stopRoundSelect').value, 10) || 1;
+        b.stoppage = { ...stoppageDraft };
+        saveState();
+        closeAllModals();
+        renderAll();
+        showToast(`${stoppageDraft.method} stoppage recorded!`);
+      });
+
+      document.getElementById('clearStoppageBtn').addEventListener('click', () => {
+        getSelectedBout().stoppage = null;
+        saveState();
+        renderAll();
+      });
+
+      // Confirm Modal & Generic Close
+      document.getElementById('confirmCancelBtn').addEventListener('click', closeAllModals);
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+        closeAllModals();
+      });
+
+      document.querySelectorAll('.close-modal').forEach(btn => {
+        btn.addEventListener('click', closeAllModals);
+      });
+      ['boutEditorModal', 'bulkPasteModal', 'syncModal', 'judgesModal', 'stoppageModal', 'rulesModal', 'confirmModal'].forEach(id => {
+        document.getElementById(id).addEventListener('click', e => {
+          if (e.target.id === id) closeAllModals();
+        });
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      checkUrlHashForBoutSheet();
+      setupEvents();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
